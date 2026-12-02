@@ -3644,3 +3644,31 @@ v1.0.59/60 из .git); история восстановлена из собст
 cifix60 (fetch + reset), работа Наградиона наложена поверх без потерь.
 
 МИГРАЦИЙ НЕТ.
+
+## Task 65 — 2026-12-02 · v1.0.62 auditfix62: закрыт критический cross-spawn (CI)
+
+Стейдж: hotfix (v1.0.62) · base: nagradion61 (1369a5f)
+
+Пуш v1.0.61 упал на CI-гейте `bun audit --audit-level=critical`:
+GHSA-ghv9-86vm-4v8m — cross-spawn >=7.0.0 <7.1.0 «Command injection
+on Windows when spawning batch files», путь eslint › cross-spawn
+(в lockfile стояла 7.0.6). Advisory опубликован ПОСЛЕ последних
+зелёных пайплайнов — поэтому упал именно сейчас.
+
+Фикс: npm-совместимый override в package.json
+  "overrides": { "cross-spawn": "7.1.2" }
+— 7.1.2 существует в реестре и удовлетворяет диапазону eslint ^7.0.6:
+без ломки API, без смены мажоров, без прямых зависимостей. `bun update
+cross-spawn` не годился: втащил бы 8.0.0 вне диапазона + добавил
+лишнюю прямую зависимость в package.json (проверено и откачено).
+Итог lockfile: единственный cross-spawn@7.1.2 (вложенный резолв
+eslint схлопнулся в общий).
+
+Верификация: bun audit --audit-level=critical → exit 0 (0
+vulnerabilities); check-deps 0; typecheck 0; eslint 0; bun test 164
+pass. Код приложения не тронут (только lockfile + package.json
+overrides + версия).
+
+Инфраструктура: песочница снова откатилась к старому снапшоту —
+история v1.0.59–61 восстановлена из бандла nagradion61 (fetch +
+reset), затем наложен фикс. МИГРАЦИЙ НЕТ.
