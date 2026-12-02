@@ -25,6 +25,7 @@ import TeamDetailPanel from "./TeamDetailPanel";
 import PersonDetailPanel from "./PersonDetailPanel";
 import { MatchesCrudPanel } from "./MatchesCrudPanel";
 import { ImportPanel } from "./ImportPanel";
+import { NagradionImportPanel } from "./NagradionImportPanel";
 import { UsersPanel } from "./UsersPanel";
 import SecurityPanel from "./SecurityPanel";
 import AdminDashboard, { DashboardData } from "./AdminDashboard";
@@ -35,7 +36,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import {
   LayoutDashboard, Trophy, Shield, Users, MapPin, CalendarPlus, ClipboardPen, Ban, Megaphone,
   ArrowRightLeft, GitMerge, ScrollText, Bell, Search, LogOut, Home, Menu, CalendarClock, Flag, KeyRound, Palette,
-  FileSpreadsheet, Users2, Info, BarChart3, Shapes,
+  FileSpreadsheet, Users2, Info, BarChart3, Shapes, Globe,
 } from "lucide-react";
 
 interface AdminMatch {
@@ -76,7 +77,7 @@ interface Props {
 
 type Section =
   | "dashboard" | "tournaments" | "teams" | "people" | "stadiums" | "matches" | "banners" | "statblocks" | "formats" | "branding"
-  | "protocol" | "kdc" | "schedule" | "registrations" | "import" | "merge" | "audit" | "security" | "users";
+  | "protocol" | "kdc" | "schedule" | "registrations" | "import" | "nagradion" | "merge" | "audit" | "security" | "users";
 
 const SECTIONS: { id: Section; label: string; icon: React.ComponentType<{ className?: string }>; group: string; roles: string[] }[] = [
   { id: "dashboard", label: "Дашборд", icon: LayoutDashboard, group: "Обзор", roles: ["REFEREE", "CLUB_ADMIN", "LEAGUE_ADMIN", "SUPER_ADMIN"] },
@@ -88,6 +89,8 @@ const SECTIONS: { id: Section; label: string; icon: React.ComponentType<{ classN
   { id: "teams", label: "Клубы и команды", icon: Shield, group: "Справочники", roles: ["CLUB_ADMIN", "LEAGUE_ADMIN", "SUPER_ADMIN"] },
   { id: "people", label: "Люди", icon: Users, group: "Справочники", roles: ["CLUB_ADMIN", "LEAGUE_ADMIN", "SUPER_ADMIN"] },
   { id: "import", label: "Импорт (массово)", icon: FileSpreadsheet, group: "Справочники", roles: ["CLUB_ADMIN", "LEAGUE_ADMIN", "SUPER_ADMIN"] },
+  // v1.0.61: протокол матча по ссылке с Наградиона — идемпотентный импорт
+  { id: "nagradion", label: "Импорт матча (Наградион)", icon: Globe, group: "Справочники", roles: ["LEAGUE_ADMIN", "SUPER_ADMIN"] },
   { id: "stadiums", label: "Стадионы", icon: MapPin, group: "Справочники", roles: ["LEAGUE_ADMIN", "SUPER_ADMIN"] },
   { id: "registrations", label: "Заявки и трансферы", icon: ArrowRightLeft, group: "Справочники", roles: ["CLUB_ADMIN", "LEAGUE_ADMIN", "SUPER_ADMIN"] },
   // v1.0.32: контент сайта и системные разделы — только SUPER_ADMIN
@@ -349,6 +352,8 @@ export default function AdminShell({ user, version, bump, onReload, branding, fo
         return <RegistrationsPanel seasonId={effectiveSeasonId} bump={bump} version={version} onOpenTeam={openTeam} onOpenPerson={(pid) => openPerson(pid)} />;
       case "import":
         return <ImportPanel bump={bump} version={version} overview={overview} />;
+      case "nagradion":
+        return <NagradionImportPanel bump={bump} overview={overview} />;
       case "merge":
         return <MergePanel bump={bump} />;
       case "users":

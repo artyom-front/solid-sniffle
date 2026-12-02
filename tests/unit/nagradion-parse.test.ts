@@ -1,0 +1,214 @@
+// ============================================================
+// v1.0.61: Наградион — тесты разбора JSON страницы матча.
+// Фикстура — обрезанная копия реального ответа
+// ffmo.ru/api/v2/pages/match/{id} (rfs21.nagradion.ru, матч 3917638):
+// проверяем и удачный разбор, и защиту от кривых ответов.
+// ============================================================
+
+import { describe, test, expect } from "bun:test";
+import { parseNagradionMatch, parseMinute, splitFullName } from "../../src/lib/nagradion/parse";
+
+function player(fullName: string, number: number, bench = 0, extra: Record<string, unknown> = {}) {
+  return { bench, number, fullName, playerId: 1, memberId: 1, captain: false, goalkeeper: false, labels: [], events: [], ...extra };
+}
+
+interface FixtureOpts {
+  /** счёт источника (по умолчанию 1:3 — в точности по событиям ниже) */
+  score?: { home: string; away: string };
+  /** убрать блок TourMatchHeader */
+  dropHeader?: boolean;
+  /** убрать вкладки (UxTabsSimple) */
+  dropTabs?: boolean;
+  /** добавить событие неизвестного типа */
+  unknownEvent?: boolean;
+}
+
+/** Обрезанный, но структурно точный ответ /pages/match/{id} */
+function fixture(opts: FixtureOpts = {}): Record<string, unknown> {
+  const events: unknown[] = [
+    { type: "primary", icon: "goal", team: "away", minute: 7, text: "ГОЛ!", author: { id: 1, number: 44, playerId: 1, name: "Чемерилов Николай" }, scores: { home: 0, away: 1 } },
+    { type: "primary", icon: "goal", team: "home", minute: 11, text: "ГОЛ!", author: { id: 2, number: 10, playerId: 2, name: "Васильев Егор" }, scores: { home: 1, away: 1 } },
+    { type: "secondary", icon: "yellow", team: "home", minute: 55, text: "Желтая карточка", author: { id: 3, number: 97, playerId: 3, name: "Орлов Дмитрий" } },
+    { type: "primary", icon: "substitution", team: "away", minute: 46, text: "Замена", substitution: {
+      out: { id: 5, number: 18, playerId: 5, name: "Александров Евгений" },
+      in: { id: 6, number: 8, playerId: 6, name: "Григорьев Сергей" },
+    } },
+    { type: "primary", icon: "autogoal", team: "home", minute: 64, text: "Автогол", author: { id: 7, number: 3, playerId: 7, name: "Смирнов Денис" } },
+    { type: "primary", icon: "penalty", team: "away", minute: 70, text: "ГОЛ!", author: { id: 1, number: 44, playerId: 1, name: "Чемерилов Николай" } },
+  ];
+  if (opts.unknownEvent) events.push({ icon: "rocket", team: "home", minute: 30 });
+
+  const main: unknown[] = [
+    { component: "PanelMatches", data: {} },
+  ];
+  if (!opts.dropHeader) {
+    main.push({
+      component: "TourMatchHeader",
+      data: {
+        info: {
+          status: "end",
+          stage: "1 тур",
+          tournamentName: "ПЕНАЛЬТИ.РФ - Чемпионат ЧР",
+          date: "2026-05-16T16:00:00+03:00",
+          spectators: 200,
+          lighting: "Естественное",
+        },
+        stadium: { id: 3522, name: "Локомотив", city: "Канаш", location: "" },
+        teams: {
+          home: { id: 434403, name: "Локомотив", city: "Канаш", colors: [{ title: "Футболки", value: "Зелёные" }] },
+          away: { id: 435313, name: "ФК Чебоксары", city: "Чебоксары", colors: [] },
+        },
+        score: [{ id: 3917638, values: opts.score ?? { home: "1", away: "3" }, type: "main" }],
+      },
+    });
+  }
+  if (!opts.dropTabs) {
+    main.push({
+      component: "UxTabsSimple",
+      data: [
+        {
+          id: 1,
+          name: "Составы",
+          components: [
+            {
+              component: "TourMatchTabParticipants",
+              data: {
+                teams: {
+                  home: {
+                    id: 434403, name: "Локомотив", city: "Канаш",
+                    lineup: [
+                      { type: "main", position: "Основной состав", players: [
+                        player("Борцов Кирилл", 22, 0, { events: [{ type: "substitutionOut", minute: "78′" }] }),
+                        player("Васильев Егор", 10, 0, { events: [{ type: "goals", minute: "11′" }] }),
+                        player("Егоров Максим", 9, 0, { captain: true }),
+                      ] },
+                      { type: "dropdown", position: "Запасные", players: [player("Сергеев Павел", 61, 1)] },
+                    ],
+                    officials: [
+                      { officialId: 1, fullName: "Александров Михаил", role: "Президент" },
+                      { officialId: 2, fullName: "Егоров Владимир", role: "Главный тренер" },
+                      { officialId: 3, fullName: "Кадушкин Валерий", role: "Врач" },
+                    ],
+                  },
+                  away: {
+                    id: 435313, name: "ФК Чебоксары", city: "Чебоксары",
+                    lineup: [
+                      { type: "main", position: "Основной состав", players: [
+                        player("Чемерилов Николай", 44, 0, { goalkeeper: true }),
+                      ] },
+                      { type: "dropdown", position: "Запасные", players: [] },
+                    ],
+                    officials: [{ officialId: 4, fullName: "Матвеев Алексей", role: "Администратор команды" }],
+                  },
+                },
+              },
+            },
+          ],
+        },
+        {
+          id: 2,
+          name: "События матча",
+          components: [
+            {
+              component: "TourMatchTabEvent",
+              data: { teams: { home: { id: 434403 }, away: { id: 435313 } }, timeline: [], events },
+            },
+          ],
+        },
+      ],
+    });
+  }
+
+  return {
+    positions: {
+      main,
+      aside: [
+        {
+          component: "SidebarMatchStaff",
+          data: {
+            title: "Матч обслуживают",
+            referees: [
+              { role: "Главный судья", request: { id: 1, city: "Чебоксары", category: "СПФ", age: 20, profile: { id: 1, fullName: "Алексеев Роман Игоревич", birthDate: "2006-11-20" } } },
+              { role: "Первый помощник", request: { id: 2, city: "Новочебоксарск", profile: { id: 2, fullName: "Ланцов Егор Владимирович" } } },
+            ],
+          },
+        },
+      ],
+    },
+  };
+}
+
+describe("parseMinute", () => {
+  test("обычная и добавленная минута", () => {
+    expect(parseMinute(78)).toEqual({ minute: 78, stoppage: null });
+    expect(parseMinute("78′")).toEqual({ minute: 78, stoppage: null });
+    expect(parseMinute("45+3′")).toEqual({ minute: 45, stoppage: 3 });
+    expect(parseMinute("мусор")).toEqual({ minute: 0, stoppage: null });
+  });
+});
+
+describe("splitFullName", () => {
+  test("две и три части", () => {
+    expect(splitFullName("Борцов Кирилл")).toEqual({ lastName: "Борцов", firstName: "Кирилл", middleName: null });
+    expect(splitFullName("Крюков Юрий Алексеевич")).toEqual({ lastName: "Крюков", firstName: "Юрий", middleName: "Алексеевич" });
+  });
+});
+
+describe("parseNagradionMatch", () => {
+  test("полный протокол реальной структуры", () => {
+    const p = parseNagradionMatch(fixture(), "https://rfs21.nagradion.ru/tournament45510/match/3917638");
+    expect(p.matchId).toBe(3917638);
+    expect(p.tournamentName).toBe("ПЕНАЛЬТИ.РФ - Чемпионат ЧР");
+    expect(p.round).toBe(1);
+    expect(p.kickoff).toBe("2026-05-16T16:00:00+03:00");
+    expect(p.status).toBe("ended");
+    expect(p.score).toEqual({ home: 1, away: 3 });
+    expect(p.stadium).toEqual({ name: "Локомотив", city: "Канаш", address: null });
+
+    expect(p.teams.home.name).toBe("Локомотив");
+    expect(p.teams.home.players).toHaveLength(4);
+    expect(p.teams.home.players.filter((x) => x.bench === 0)).toHaveLength(3);
+    expect(p.teams.home.players.find((x) => x.name === "Егоров Максим")?.captain).toBe(true);
+    expect(p.teams.away.players.find((x) => x.name === "Чемерилов Николай")?.goalkeeper).toBe(true);
+    expect(p.teams.home.officials.map((o) => o.role)).toEqual(["Президент", "Главный тренер", "Врач"]);
+
+    // счёт по событиям совпадает с источником — предупреждения SCORE_MISMATCH нет
+    expect(p.warnings.some((w) => w.code === "SCORE_MISMATCH")).toBe(false);
+    expect(p.events).toHaveLength(6);
+    const sub = p.events.find((e) => e.icon === "substitution")!;
+    expect(sub.subIn?.name).toBe("Григорьев Сергей");
+    expect(sub.subOut?.name).toBe("Александров Евгений");
+    expect(p.events.find((e) => e.icon === "penalty")?.minute).toBe(70);
+    expect(p.events.find((e) => e.icon === "autogoal")?.author?.name).toBe("Смирнов Денис");
+
+    expect(p.referees).toHaveLength(2);
+    expect(p.referees[0].fullName).toBe("Алексеев Роман Игоревич");
+    expect(p.referees[0].birthDate).toBe("2006-11-20");
+    expect(p.referees[1].city).toBe("Новочебоксарск");
+  });
+
+  test("расхождение счёта источника и событий — предупреждение", () => {
+    const p = parseNagradionMatch(fixture({ score: { home: "3", away: "0" } }), "url");
+    expect(p.score).toEqual({ home: 3, away: 0 });
+    expect(p.warnings.some((w) => w.code === "SCORE_MISMATCH")).toBe(true);
+  });
+
+  test("неизвестный тип события — предупреждение, событие сохранено", () => {
+    const p = parseNagradionMatch(fixture({ unknownEvent: true }), "url");
+    expect(p.events.some((e) => e.icon === "rocket")).toBe(true);
+    expect(p.warnings.some((w) => w.code === "EVENT_TYPE_UNKNOWN" && w.message.includes("rocket"))).toBe(true);
+  });
+
+  test("пустой ответ и отсутствие шапки — понятные ошибки", () => {
+    expect(() => parseNagradionMatch({}, "url")).toThrow();
+    expect(() => parseNagradionMatch(null, "url")).toThrow();
+    expect(() => parseNagradionMatch(fixture({ dropHeader: true }), "url")).toThrow(/TourMatchHeader/);
+  });
+
+  test("без вкладок — предупреждения, но протокол собирается", () => {
+    const p = parseNagradionMatch(fixture({ dropTabs: true }), "url");
+    expect(p.events).toHaveLength(0);
+    expect(p.warnings.some((w) => w.code === "NO_LINEUPS")).toBe(true);
+    expect(p.warnings.some((w) => w.code === "NO_EVENTS_TAB")).toBe(true);
+  });
+});
