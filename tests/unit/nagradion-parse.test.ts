@@ -5,8 +5,9 @@
 // проверяем и удачный разбор, и защиту от кривых ответов.
 // ============================================================
 
-import { describe, test, expect } from "bun:test";
+import { describe, test, expect, afterEach } from "bun:test";
 import { parseNagradionMatch, parseMinute, splitFullName } from "../../src/lib/nagradion/parse";
+import { fetchNagradionProtocol, NagradionError } from "../../src/lib/nagradion/client";
 
 function player(fullName: string, number: number, bench = 0, extra: Record<string, unknown> = {}) {
   return { bench, number, fullName, playerId: 1, memberId: 1, captain: false, goalkeeper: false, labels: [], events: [], ...extra };
@@ -210,5 +211,79 @@ describe("parseNagradionMatch", () => {
     expect(p.events).toHaveLength(0);
     expect(p.warnings.some((w) => w.code === "NO_LINEUPS")).toBe(true);
     expect(p.warnings.some((w) => w.code === "NO_EVENTS_TAB")).toBe(true);
+  });
+});
+
+// ============================================================
+// v1.0.63: клиент — цепочка зеркал API. Боевой кейс rfs21 3917643:
+// SSR-страница матча отдаёт HTTP 500 даже браузеру (крах SSR у
+// Наградиона), при этом платформенный JSON-API жив. Импорт обязан
+// проходить мимо сломанной страницы.
+// ============================================================
+
+describe("клиент Наградиона: зеркала API при сломанной странице", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  /** мок fetch по правилам «какой URL → какой ответ» */
+  function mockFetch(rules: Array<[string, number, string]>) {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const rule = rules.find(([prefix]) => url.startsWith(prefix));
+      if (!rule) throw new Error(`неожидаемый запрос: ${url}`);
+      return new Response(rule[2], { status: rule[1] });
+    }) as unknown as typeof fetch;
+  }
+
+  test("страница 500 → протокол берётся с same-origin API (кейс 3917643)", async () => {
+    mockFetch([
+      ["https://rfs21.nagradion.ru/tournament", 500, "SSR crash"],
+      ["https://rfs21.nagradion.ru/api/v2", 200, JSON.stringify(fixture())],
+    ]);
+    const p = await fetchNagradionProtocol(
+      "https://rfs21.nagradion.ru/tournament45510/match/3917643#1",
+      parseNagradionMatch
+    );
+    expect(p.matchId).toBe(3917643);
+    expect(p.teams.home.name).toBe("Локомотив");
+    expect(p.teams.home.players.length).toBeGreaterThan(0);
+    expect(p.referees.length).toBeGreaterThan(0);
+  });
+
+  test("конфига на странице нет, same-origin 404 → выручает центральная база", async () => {
+    mockFetch([
+      ["https://rfs21.nagradion.ru/tournament", 200, "<html>без конфига</html>"],
+      ["https://rfs21.nagradion.ru/api/v2", 404, "not found"],
+      ["https://ffmo.ru/api/v2", 200, JSON.stringify(fixture())],
+    ]);
+    const p = await fetchNagradionProtocol(
+      "https://rfs21.nagradion.ru/tournament45510/match/3917643",
+      parseNagradionMatch
+    );
+    expect(p.matchId).toBe(3917643);
+    expect(p.teams.away.name).toBe("ФК Чебоксары");
+  });
+
+  test("все зеркала мертвы — агрегированная ошибка со всеми попытками", async () => {
+    mockFetch([
+      ["https://rfs21.nagradion.ru/tournament", 500, "SSR crash"],
+      ["https://rfs21.nagradion.ru/api/v2", 404, "not found"],
+      ["https://ffmo.ru/api/v2", 404, "not found"],
+    ]);
+    let err: NagradionError | null = null;
+    try {
+      await fetchNagradionProtocol(
+        "https://rfs21.nagradion.ru/tournament45510/match/3917643",
+        parseNagradionMatch
+      );
+    } catch (e) {
+      err = e as NagradionError;
+    }
+    expect(err).toBeInstanceOf(NagradionError);
+    // обе попытки API видны в сообщении (страница в список не попадает)
+    expect(err!.message).toContain("rfs21.nagradion.ru/api/v2");
+    expect(err!.message).toContain("ffmo.ru/api/v2");
   });
 });

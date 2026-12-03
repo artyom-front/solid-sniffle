@@ -7,8 +7,12 @@
 //   2. все данные матча (шапка, составы, события, судьи) приходят
 //      ОДНИМ запросом: GET {api}/pages/match/{id}.
 //
-// Базу API вытаскиваем из конфига САМОЙ страницы — работает для
-// любого регионального инстанса (*.nagradion.ru), не только rfs21.
+// База API достаётся из конфига страницы, но страница может быть
+// СЛОМАНА на стороне Наградиона (боевой случай rfs21, матч 3917643:
+// SSR-страница отдаёт HTTP 500 даже браузеру, при этом JSON-API жив).
+// Поэтому страница НЕ обязательна: базу пробуем по цепочке зеркал —
+// из конфига страницы → same-origin/api/v2 → центральная ffmo.ru
+// (платформенный API отдаёт матчи всех региональных инстансов).
 // ============================================================
 
 import type { NagradionProtocol } from "./types";
@@ -30,7 +34,12 @@ export class NagradionError extends Error {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function fetchWithRetry(url: string, accept: string, attempt = 0): Promise<Response> {
+async function fetchWithRetry(
+  url: string,
+  accept: string,
+  attempt = 0,
+  maxAttempt = 3
+): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 25_000);
   try {
@@ -40,17 +49,17 @@ async function fetchWithRetry(url: string, accept: string, attempt = 0): Promise
       headers: { "user-agent": USER_AGENT, accept },
     });
     if (res.ok) return res;
-    if (RETRYABLE.has(res.status) && attempt < 3) {
+    if (RETRYABLE.has(res.status) && attempt < maxAttempt) {
       await sleep(1500 * 2 ** attempt);
-      return fetchWithRetry(url, accept, attempt + 1);
+      return fetchWithRetry(url, accept, attempt + 1, maxAttempt);
     }
     throw new NagradionError(res.status, `Наградион ответил HTTP ${res.status} (${url})`);
   } catch (e) {
     if (e instanceof NagradionError) throw e;
     // сеть/таймаут (сайт периодически отдаёт 408 — ретраи обязательны)
-    if (attempt < 3) {
+    if (attempt < maxAttempt) {
       await sleep(1500 * 2 ** attempt);
-      return fetchWithRetry(url, accept, attempt + 1);
+      return fetchWithRetry(url, accept, attempt + 1, maxAttempt);
     }
     throw new NagradionError(0, `Не удалось загрузить ${url}: ${(e as Error).message}`);
   } finally {
@@ -73,12 +82,26 @@ export function parseMatchUrl(input: string): { matchId: number; pageUrl: string
   return { matchId: Number(m[1]), pageUrl };
 }
 
-/** Конфиг Накста со страницы матча: базовый URL API платформы */
-async function resolveApiBase(pageUrl: string): Promise<string> {
-  const res = await fetchWithRetry(pageUrl, "text/html");
-  const html = (await res.text()).slice(0, 512 * 1024);
-  const m = html.match(/api:\s*"(https?:\/\/[^"]+\/api\/v\d+)"/);
-  return m?.[1] ?? FALLBACK_API_BASE;
+/**
+ * Кандидаты баз API по убыванию приоритета. Страница матча опциональна:
+ * при её крахе (5xx — SSR-крах конкретного матча на стороне Наградиона)
+ * просто идём к same-origin и центральной базе — платформенный JSON-API
+ * обычно жив, даже когда SSR-страница упала (боевой случай 3917643).
+ */
+async function resolveApiBases(pageUrl: string): Promise<string[]> {
+  const bases: string[] = [];
+  try {
+    // одна попытка без ретраев: страница нужна ТОЛЬКО для чтения конфига,
+    // её отказ не должен тормозить импорт (зеркала API пробуются дальше)
+    const res = await fetchWithRetry(pageUrl, "text/html", 0, 0);
+    const html = (await res.text()).slice(0, 512 * 1024);
+    const fromPage = html.match(/api:\s*"(https?:\/\/[^"]+\/api\/v\d+)"/)?.[1];
+    if (fromPage) bases.push(fromPage);
+  } catch {
+    // SSR-страница матча сломана у самого Наградиона — не блокер
+  }
+  bases.push(new URL(pageUrl).origin + "/api/v2", FALLBACK_API_BASE);
+  return [...new Set(bases)];
 }
 
 /** Ссылка на матч Наградиона → разобранный протокол (parse.ts) */
@@ -87,20 +110,23 @@ export async function fetchNagradionProtocol(
   parse: (json: unknown, url: string) => NagradionProtocol
 ): Promise<NagradionProtocol> {
   const { matchId, pageUrl } = parseMatchUrl(url);
-  const apiBase = await resolveApiBase(pageUrl);
-  const res = await fetchWithRetry(`${apiBase}/pages/match/${matchId}`, "application/json");
-  const text = await res.text();
-  if (text.length > MAX_JSON_BYTES) {
-    throw new NagradionError(422, "Ответ Наградиона подозрительно велик — импорт прерван");
+  const failures: string[] = [];
+  for (const base of await resolveApiBases(pageUrl)) {
+    try {
+      const res = await fetchWithRetry(`${base}/pages/match/${matchId}`, "application/json");
+      const text = await res.text();
+      if (text.length > MAX_JSON_BYTES) {
+        throw new NagradionError(422, "Ответ Наградиона подозрительно велик — импорт прерван");
+      }
+      const protocol = parse(JSON.parse(text), url);
+      // id матча авторитетен из ссылки (внутренний id ответа платформы
+      // может отсутствовать, а для зеркал всегда совпадает с запросом)
+      protocol.matchId = matchId;
+      return protocol;
+    } catch (e) {
+      // это зеркало не ответило/ответило мусором — пробуем следующее
+      failures.push(e instanceof NagradionError ? e.message : `${base} вернул не-JSON`);
+    }
   }
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    throw new NagradionError(422, "Наградион вернул не-JSON (проверьте ссылку на матч)");
-  }
-  const protocol = parse(json, url);
-  // id матча авторитетен из ссылки (score.id может отсутствовать)
-  if (!protocol.matchId) protocol.matchId = matchId;
-  return protocol;
+  throw new NagradionError(502, `Не удалось получить протокол: ${[...new Set(failures)].join("; ")}`);
 }
