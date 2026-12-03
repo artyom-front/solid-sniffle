@@ -23,7 +23,7 @@ import { assertSeasonInScope } from "@/lib/scope";
 import { fetchNagradionProtocol, NagradionError } from "@/lib/nagradion/client";
 import { parseNagradionMatch } from "@/lib/nagradion/parse";
 import { validateNagradionProtocol, NagradionValidationError } from "@/lib/nagradion/validate";
-import { applyNagradionProtocol, NagradionApplyError, type NagradionApplyOptions } from "@/lib/nagradion/apply";
+import { applyNagradionProtocol, NagradionApplyError, suggestNagradionMerges, type NagradionApplyOptions } from "@/lib/nagradion/apply";
 
 export async function POST(req: Request) {
   try {
@@ -41,7 +41,10 @@ export async function POST(req: Request) {
       const url = typeof body.url === "string" ? body.url : "";
       if (!url.trim()) throw new HttpError(422, "Вставьте ссылку на матч Наградиона");
       const protocol = await fetchNagradionProtocol(url, parseNagradionMatch);
-      return Response.json({ ok: true, protocol });
+      // v1.0.65: тёзки видны СРАЗУ в форме — профиль выбирают до записи,
+      // а не после того, как матч завершился без голов тёзки
+      const suggestions = await suggestNagradionMerges(protocol);
+      return Response.json({ ok: true, protocol, suggestions });
     }
 
     // ---------- Режим apply: отредактированный протокол → база ----------

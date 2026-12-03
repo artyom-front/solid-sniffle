@@ -28,9 +28,21 @@
 //    пишется в LineupEntry.crossFromLabel;
 //  • P2002 (уникальный ключ) больше не роняет импорт 500-й: дубликаты
 //    строк ловятся и превращаются в предупреждения.
+//
+// v1.0.65 (инцидент «Кураков Роман», матч 3917646 → 1:5 вместо 2:6):
+//  • тёзка, за которого не выбран профиль, больше не «немного теряет
+//    события»: в форме можно УКАЗАТЬ профиль (personPicks) — один из
+//    кандидатов или «создать новый» (тёзки могут быть разными людьми,
+//    Merge не обязателен);
+//  • матч завершается автоматически ТОЛЬКО когда протокол записан
+//    целиком: пропущено хоть одно событие или не сопоставлена строка
+//    состава/штаба — матч остаётся в работе (повторная запись пройдёт
+//    без «вернуть в работу»), отчёт объясняет, что именно не записалось;
+//  • счёт в отчёте — по ЗАПИСАННЫМ событиям (раньше показывал счёт
+//    источника, даже когда часть голов не попадала в базу).
 // ============================================================
 
-import { Prisma } from "@prisma/client";
+import { Prisma, type Person } from "@prisma/client";
 import type { Prisma as PrismaTypes } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { SessionUser } from "@/lib/auth";
@@ -40,11 +52,15 @@ import {
   NAGRADION_EVENT_ICON_MAP,
   NAGRADION_REFEREE_ROLE_MAP,
   NAGRADION_STAFF_ROLE_MAP,
+  NEW_PERSON_PICK,
+  personPickKey,
   type NagradionMergeCandidate,
   type NagradionMergeSuggestion,
+  type NagradionMatchEvent,
   type NagradionProtocol,
 } from "./types";
 import { splitFullName } from "./parse";
+import { caseVariants } from "@/lib/text";
 
 type Tx = PrismaTypes.TransactionClient;
 
@@ -74,9 +90,20 @@ export interface NagradionApplyResult {
   match: { id: string; mode: "create" | "update" } | null;
   actions: NagradionActionRow[];
   warnings: { code: string; message: string }[];
+  /** Счёт по ЗАПИСАННЫМ в базу событиям — именно он появится в матче (v1.0.65) */
   computedScore: { home: number; away: number } | null;
-  /** Тёзки для сравнения: 2+ персоны с тем же ФИО — Merge профилей в панели */
+  /** Счёт источника (шапка протокола) — для сверки с computedScore */
+  sourceScore: { home: number; away: number } | null;
+  /** Что не попало в базу: события без сопоставленного автора и строки составов/штаба без профиля */
+  unmapped: { events: number; persons: number };
+  /** Тёзки для сравнения: 2+ персоны с тем же ФИО — выбор профиля или Merge в панели */
   mergeSuggestions: NagradionMergeSuggestion[];
+  /**
+   * Профили, применённые по выбору из формы (v1.0.65). Для «создать
+   * профиль» — id созданной персоны: панель подставляет его в выбор, чтобы
+   * повторный импорт не создавал ещё один дубль.
+   */
+  picked: { key: string; personId: string; name: string; created: boolean }[];
 }
 
 /** Блокирующая ошибка импорта (→ HTTP 422 с собранным отчётом) */
@@ -96,7 +123,11 @@ class DryRunRollback {
 type Resolved =
   | { personId: string }
   | { ambiguous: NagradionMergeCandidate[] }
-  | { skipped: string };
+  /** optedOut — строка пропущена осознанно (флажок «создавать людей» выключен): матч это не блокирует */
+  | { skipped: string; optedOut?: boolean };
+
+/** Несопоставленная строка блокирует автозавершение, кроме осознанного пропуска (optedOut) */
+const blocksCompletion = (res: Resolved): boolean =>!("skipped" in res && res.optedOut === true);
 
 /** Уникальное нарушение ключа (P2002) — превращаем в понятное сообщение */
 const isP2002 = (e: unknown): e is Prisma.PrismaClientKnownRequestError =>
@@ -108,10 +139,10 @@ const p2002Message = (e: Prisma.PrismaClientKnownRequestError): string => {
 };
 
 /** Счёт по событиям — логика engine/lifecycle.computeScore */
-function scoreFromEvents(protocol: NagradionProtocol): { home: number; away: number } {
+export function scoreFromEvents(events: NagradionMatchEvent[]): { home: number; away: number } {
   let home = 0;
   let away = 0;
-  for (const e of protocol.events) {
+  for (const e of events) {
     const type = NAGRADION_EVENT_ICON_MAP[e.icon];
     if (type !== "GOAL" && type !== "PENALTY" && type !== "OWN_GOAL") continue;
     const own = type === "OWN_GOAL";
@@ -119,6 +150,104 @@ function scoreFromEvents(protocol: NagradionProtocol): { home: number; away: num
     else away++;
   }
   return { home, away };
+}
+
+/**
+ * Персоны-кандидаты по ФИО: фамилия+имя, затем сужение по отчеству и
+ * дате рождения (если есть совпадения). Общая логика для превью (fetch:
+ * показать тёзок до записи) и apply.
+ *
+ * Регистр — по ВАРИАНТАМ написания (lib/text.ts), а не через
+ * mode:"insensitive": на базе с коллацией C (см. lib/text.ts) ILIKE по
+ * кириллице регистр не игнорирует, и «кураков роман» не находил
+ * «Куракова Романа» — тёзки не показывались в форме.
+ */
+export async function findPersonCandidates(
+  tx: PrismaTypes.TransactionClient,
+  fullName: string,
+  extra?: { birthDate?: string | null }
+): Promise<Person[]> {
+  const { lastName, firstName, middleName } = splitFullName(fullName);
+  if (!lastName || !firstName) return [];
+  let candidates = await tx.person.findMany({
+    where: {
+      AND: [
+        { OR: caseVariants(lastName).map((v) => ({ lastName: v })) },
+        { OR: caseVariants(firstName).map((v) => ({ firstName: v })) },
+      ],
+    },
+  });
+  if (middleName) {
+    const strict = candidates.filter((p) => p.middleName?.toLowerCase() === middleName.toLowerCase());
+    if (strict.length > 0) candidates = strict;
+  }
+  if (extra?.birthDate) {
+    const bd = new Date(extra.birthDate);
+    if (!Number.isNaN(bd.getTime())) {
+      const same = candidates.filter((p) => p.birthDate?.getTime() === bd.getTime());
+      if (same.length > 0) candidates = same;
+    }
+  }
+  return candidates;
+}
+
+/** Карточки кандидатов для сравнения: команды по заявкам, роли, дата рождения, история */
+async function candidateBriefs(
+  tx: PrismaTypes.TransactionClient,
+  persons: Person[]
+): Promise<NagradionMergeCandidate[]> {
+  const briefs: NagradionMergeCandidate[] = [];
+  for (const p of persons.slice(0, 5)) {
+    const [regs, events, lineups] = await Promise.all([
+      tx.registration.findMany({ where: { personId: p.id }, include: { team: { select: { name: true } } }, orderBy: { startDate: "desc" }, take: 3 }),
+      tx.matchEvent.count({ where: { personId: p.id } }),
+      tx.lineupEntry.count({ where: { personId: p.id } }),
+    ]);
+    briefs.push({
+      id: p.id,
+      name: `${p.lastName} ${p.firstName} ${p.middleName ?? ""}`.trim(),
+      teams: regs.map((x) => x.team.name),
+      roles: p.roles,
+      birthDate: p.birthDate ? p.birthDate.toISOString().slice(0, 10) : null,
+      events,
+      lineups,
+    });
+  }
+  return briefs;
+}
+
+/**
+ * Тёзки протокола ДО записи (режим fetch): для каждого ФИО из составов,
+ * штаба и судей — 2+ персоны в базе. Панель показывает их сразу в форме:
+ * выбрать профиль в строке либо объединить (Merge).
+ */
+export async function suggestNagradionMerges(protocol: NagradionProtocol): Promise<NagradionMergeSuggestion[]> {
+  // ключ — нормализованное ФИО, значение — имя в исходном написании (для показа)
+  const names = new Map<string, { name: string; birthDate?: string | null }>();
+  const add = (name: string | undefined, birthDate?: string | null) => {
+    if (name) names.set(personPickKey(name), { name, birthDate });
+  };
+  for (const side of ["home", "away"] as const) {
+    for (const p of protocol.teams[side].players) add(p.name);
+    for (const o of protocol.teams[side].officials) add(o.fullName);
+  }
+  for (const e of protocol.events) {
+    add(e.subIn?.name);
+    add(e.subOut?.name);
+    add(e.author?.name);
+  }
+  for (const ref of protocol.referees) add(ref.fullName, ref.birthDate);
+  // читаем в одной транзакции: превью не должно видеть «полу-импорт»
+  return db.$transaction(async (tx) => {
+    const out: NagradionMergeSuggestion[] = [];
+    for (const { name, birthDate } of names.values()) {
+      // ищем по имени В ИСХОДНОМ написании (как apply); ключ — только для группировки
+      const candidates = await findPersonCandidates(tx, name, { birthDate });
+      if (candidates.length < 2) continue;
+      out.push({ who: name, candidates: await candidateBriefs(tx, candidates) });
+    }
+    return out;
+  });
 }
 
 export async function applyNagradionProtocol(
@@ -142,14 +271,18 @@ export async function applyNagradionProtocol(
     actions: [],
     warnings: [...protocol.warnings],
     computedScore: null,
+    sourceScore: protocol.score ? { home: protocol.score.home, away: protocol.score.away } : null,
+    unmapped: { events: 0, persons: 0 },
     mergeSuggestions: [],
+    picked: [],
   };
   const warn = (code: string, message: string) => {
     if (!r.warnings.some((w) => w.code === code && w.message === message)) r.warnings.push({ code, message });
   };
   const suggestMerge = (who: string, candidates: NagradionMergeCandidate[]) => {
     if (!candidates.length) return;
-    if (!r.mergeSuggestions.some((s) => s.who === who)) r.mergeSuggestions.push({ who, candidates });
+    const key = personPickKey(who);
+    if (!r.mergeSuggestions.some((s) => personPickKey(s.who) === key)) r.mergeSuggestions.push({ who, candidates });
   };
 
   // reopen: транзакция может потребовать вернуть матч в работу (сброс +
@@ -353,48 +486,52 @@ async function runApply(
             personCache.set(key, res);
             return res;
           }
-          let candidates = await tx.person.findMany({
-            where: {
-              AND: [
-                { lastName: { equals: lastName, mode: "insensitive" } },
-                { firstName: { equals: firstName, mode: "insensitive" } },
-              ],
-            },
-          });
-          if (middleName) {
-            const strict = candidates.filter(
-              (p) => p.middleName?.toLowerCase() === middleName.toLowerCase()
-            );
-            if (strict.length > 0) candidates = strict;
-          }
-          if (extra?.birthDate) {
-            const bd = new Date(extra.birthDate);
-            if (!Number.isNaN(bd.getTime())) {
-              const same = candidates.filter((p) => p.birthDate?.getTime() === bd.getTime());
-              if (same.length > 0) candidates = same;
+          const candidates = await findPersonCandidates(tx, fullName, { birthDate: extra?.birthDate });
+          // новый профиль (нет кандидата или выбор «создать нового»)
+          const createPerson = async (): Promise<Resolved> => {
+            if (!o.createMissingPersons) return { skipped: `«${fullName}» нет в базе — создание отключено`, optedOut: true };
+            try {
+              const created = await tx.person.create({
+                data: {
+                  lastName,
+                  firstName,
+                  middleName,
+                  roles: kind === "referee" ? ["REFEREE"] : kind === "staff" && extra?.roleCode ? [extra.roleCode] : ["PLAYER"],
+                  isReferee: kind === "referee",
+                  ...(kind === "player" && extra?.goalkeeper ? { position: "GK" } : {}),
+                },
+              });
+              r.actions.push({ kind: "person", name: fullName, status: "created", message: kind === "player" ? "игрок" : kind === "referee" ? "судья" : "штаб" });
+              return { personId: created.id };
+            } catch (e) {
+              if (isP2002(e)) return { skipped: `«${fullName}»: ${p2002Message(e)}` };
+              throw e;
             }
-          }
+          };
           let res: Resolved;
           if (candidates.length > 1) {
-            // v1.0.64: тёзки — не «просто предупреждение»: отдаём кандидатов
-            // в отчёт (панель показывает сравнение бок-о-бок + Merge)
-            const briefs: NagradionMergeCandidate[] = [];
-            for (const p of candidates.slice(0, 5)) {
-              const regs = await tx.registration.findMany({
-                where: { personId: p.id },
-                include: { team: { select: { name: true } } },
-                orderBy: { startDate: "desc" },
-                take: 3,
-              });
-              briefs.push({
-                id: p.id,
-                name: `${p.lastName} ${p.firstName} ${p.middleName ?? ""}`.trim(),
-                teams: regs.map((x) => x.team.name),
-                roles: p.roles,
-              });
+            // тёзки: отдаём кандидатов в отчёт (панель показывает сравнение
+            // бок-о-бок); v1.0.65 — сначала выбор администратора из формы
+            const briefs = await candidateBriefs(tx, candidates);
+            const pick = protocol.personPicks?.[personPickKey(fullName)];
+            const rememberPick = (personId: string, created: boolean) => {
+              if (!r.picked.some((x) => x.key === personPickKey(fullName))) {
+                r.picked.push({ key: personPickKey(fullName), personId, name: fullName, created });
+              }
+            };
+            if (pick === NEW_PERSON_PICK) {
+              // админ решил: это ДРУГОЙ человек, тёзки — не дубль
+              res = await createPerson();
+              if ("personId" in res) rememberPick(res.personId, true);
+            } else if (pick && briefs.some((b) => b.id === pick)) {
+              r.actions.push({ kind: "person", name: fullName, status: "exists", message: "профиль выбран в форме" });
+              rememberPick(pick, false);
+              res = { personId: pick };
+            } else {
+              if (pick) warn("PERSON_PICK_INVALID", `«${fullName}»: выбранный в форме профиль больше не среди тёзок — выбор проигнорирован`);
+              suggestMerge(fullName, briefs);
+              res = { ambiguous: briefs };
             }
-            suggestMerge(fullName, briefs);
-            res = { ambiguous: briefs };
           } else if (candidates.length === 1) {
             const p = candidates[0];
             // судья без роли REFEREE — дописываем роль (иначе не назначить в матч)
@@ -408,26 +545,8 @@ async function runApply(
               r.actions.push({ kind: "person", name: fullName, status: "exists" });
             }
             res = { personId: p.id };
-          } else if (!o.createMissingPersons) {
-            res = { skipped: `«${fullName}» нет в базе — создание отключено` };
           } else {
-            try {
-              const created = await tx.person.create({
-                data: {
-                  lastName,
-                  firstName,
-                  middleName,
-                  roles: kind === "referee" ? ["REFEREE"] : kind === "staff" && extra?.roleCode ? [extra.roleCode] : ["PLAYER"],
-                  isReferee: kind === "referee",
-                  ...(kind === "player" && extra?.goalkeeper ? { position: "GK" } : {}),
-                },
-              });
-              r.actions.push({ kind: "person", name: fullName, status: "created", message: kind === "player" ? "игрок" : kind === "referee" ? "судья" : "штаб" });
-              res = { personId: created.id };
-            } catch (e) {
-              if (isP2002(e)) res = { skipped: `«${fullName}»: ${p2002Message(e)}` };
-              else throw e;
-            }
+            res = await createPerson();
           }
           personCache.set(key, res);
           return res;
@@ -454,11 +573,12 @@ async function runApply(
             if (!personId) {
               const why =
                 "ambiguous" in res
-                  ? `«${p.name}» — несколько тёзок в базе, объедините профили (Merge) и повторите`
+                  ? `«${p.name}» — в базе ${res.ambiguous.length} профилей с таким ФИО: выберите нужный в форме (или объедините их, если это один человек)`
                   : "skipped" in res
                     ? res.skipped
                     : "не сопоставлен";
               warn("PERSON_NOT_MAPPED", `${team.name}: ${why}`);
+              if (blocksCompletion(res)) r.unmapped.persons++;
               continue;
             }
             if (seen.has(personId)) {
@@ -510,7 +630,8 @@ async function runApply(
             const res = await resolvePerson(`${side}:staff:${off.fullName}`, off.fullName, "staff", { roleCode });
             const personId = pid(res);
             if (!personId) {
-              warn("PERSON_NOT_MAPPED", `${team.name}: должность «${off.role}» — ${off.fullName} не сопоставлен${"ambiguous" in res ? " (тёзки — Merge)" : ""}`);
+              warn("PERSON_NOT_MAPPED", `${team.name}: должность «${off.role}» — ${off.fullName} не сопоставлен${"ambiguous" in res ? " (тёзки — выберите профиль в форме или объедините их)" : ""}`);
+              if (blocksCompletion(res)) r.unmapped.persons++;
               continue;
             }
             if (seen.has(personId)) continue; // играющий сотрудник уже в составе
@@ -571,6 +692,7 @@ async function runApply(
 
         // ---------- 8. События ----------
         let eventsWritten = 0;
+        const writtenEvents: NagradionMatchEvent[] = [];
         for (const e of protocol.events) {
           const type = NAGRADION_EVENT_ICON_MAP[e.icon];
           const teamId = e.team === "home" ? homeTeamId : awayTeamId;
@@ -585,6 +707,7 @@ async function runApply(
             const outId = outRes ? pid(outRes) : null;
             if (!inId || !outId) {
               warn("EVENT_SKIPPED", `${e.minute}′ замена (${teamName}): ${inName ?? "?"} → ${outName ?? "?"} — игрок не сопоставлен`);
+              if ((inRes && blocksCompletion(inRes)) || (outRes && blocksCompletion(outRes))) r.unmapped.events++;
               continue;
             }
             await tx.matchEvent.create({
@@ -596,24 +719,36 @@ async function runApply(
           const author = e.author?.name;
           if (!author) {
             warn("EVENT_SKIPPED", `${e.minute}′ ${e.icon}: нет автора события`);
+            r.unmapped.events++;
             continue;
           }
           const res = await resolvePerson(`${e.team}:player:${author}`, author, "player");
           const personId = pid(res);
           if (!personId) {
             warn("EVENT_SKIPPED", `${e.minute}′ ${e.icon} (${teamName}): «${author}» не сопоставлен`);
+            if (blocksCompletion(res)) r.unmapped.events++;
             continue;
           }
           await tx.matchEvent.create({
             data: { matchId, minute: e.minute, stoppage: e.stoppage ?? null, type, personId, teamId, assistPersonId: null },
           });
           eventsWritten++;
+          writtenEvents.push(e);
         }
-        r.computedScore = scoreFromEvents(protocol);
-        if (protocol.score && (r.computedScore.home !== protocol.score.home || r.computedScore.away !== protocol.score.away)) {
+        // счёт, который реально получит матч — только по ЗАПИСАННЫМ событиям
+        r.computedScore = scoreFromEvents(writtenEvents);
+        const protocolScore = scoreFromEvents(protocol.events);
+        if (protocol.score && (protocolScore.home !== protocol.score.home || protocolScore.away !== protocol.score.away)) {
           warn(
             "SCORE_MISMATCH",
-            `Счёт источника ${protocol.score.home}:${protocol.score.away}, по событиям ${r.computedScore.home}:${r.computedScore.away} — проверьте протокол после импорта`
+            `Счёт источника ${protocol.score.home}:${protocol.score.away}, по событиям протокола ${protocolScore.home}:${protocolScore.away} — проверьте события в форме`
+          );
+        }
+        if (r.unmapped.events > 0) {
+          warn(
+            "EVENTS_NOT_WRITTEN",
+            `Не записано событий: ${r.unmapped.events} (автор не сопоставлен) — по записанным событиям счёт ${r.computedScore.home}:${r.computedScore.away}` +
+              (protocol.score ? ` вместо ${protocol.score.home}:${protocol.score.away}` : "")
           );
         }
         if (eventsWritten > 0) {
@@ -638,7 +773,14 @@ async function runApply(
           const res = await resolvePerson(`referee:${ref.fullName}`, ref.fullName, "referee", { birthDate: ref.birthDate });
           const personId = pid(res);
           if (!personId) {
-            warn("REFEREE_NOT_MAPPED", `«${ref.fullName}» (${ref.role}) — несколько тёзок, назначьте вручную или объедините (Merge)`);
+            const why =
+              "ambiguous" in res
+                ? `в базе ${res.ambiguous.length} тёзок — выберите профиль в форме или объедините их`
+                : "skipped" in res
+                  ? res.skipped
+                  : "не сопоставлен";
+            warn("REFEREE_NOT_MAPPED", `«${ref.fullName}» (${ref.role}) — ${why}`);
+            if (blocksCompletion(res)) r.unmapped.persons++;
             continue;
           }
           try {
@@ -660,8 +802,25 @@ async function runApply(
           await audit(ctx.user, "Match", matchId, "IMPORT", { source: protocol.url }, { mode, events: eventsWritten, dryRun });
         }
 
-        // завершение — ПОСЛЕ коммита (completeMatch ведёт свою транзакцию + дисциплина)
-        if (!dryRun && o.autoComplete && protocol.status === "ended" && mainRefereeId) pendingFinish = true;
+        // завершение — ПОСЛЕ коммита (completeMatch ведёт свою транзакцию + дисциплина).
+        // v1.0.65: только при ЦЕЛОМ протоколе. Пропущенное событие — неверный счёт
+        // матча (инцидент 3917646: 1:5 вместо 2:6), несопоставленная строка —
+        // неполный состав. Такой матч остаётся в работе: повторный импорт после
+        // выбора профиля проходит обычным путём, без «вернуть в работу».
+        const incomplete = r.unmapped.events > 0 || r.unmapped.persons > 0;
+        const wouldComplete = o.autoComplete && protocol.status === "ended" && !!mainRefereeId;
+        if (!dryRun && wouldComplete && !incomplete) pendingFinish = true;
+        if (!dryRun && wouldComplete && incomplete) {
+          const parts = [
+            ...(r.unmapped.events > 0 ? [`событий не записано: ${r.unmapped.events} (автор не сопоставлен)`] : []),
+            ...(r.unmapped.persons > 0 ? [`строк состава/штаба/судей без профиля: ${r.unmapped.persons}`] : []),
+          ];
+          warn(
+            "NOT_COMPLETED",
+            `Матч не завершён автоматически — протокол записан не целиком: ${parts.join(", ")}. ` +
+              "Сопоставьте профили тёзок в форме (или объедините их) и повторите импорт — матч остаётся в работе"
+          );
+        }
         if (dryRun) throw new DryRunRollback(r);
       },
       { timeout: 60_000 }

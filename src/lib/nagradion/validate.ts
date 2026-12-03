@@ -15,6 +15,8 @@ import { isStaffRole } from "@/lib/registration-roles";
 import {
   NAGRADION_EVENT_ICON_MAP,
   NAGRADION_REFEREE_ROLE_CODES,
+  NEW_PERSON_PICK,
+  personPickKey,
   type NagradionMatchEvent,
   type NagradionPlayer,
   type NagradionProtocol,
@@ -33,6 +35,7 @@ const LIMITS = {
   warnings: 50,
   minute: 130,
   stoppage: 30,
+  picks: 200,
 } as const;
 
 export class NagradionValidationError extends Error {}
@@ -181,6 +184,28 @@ function teamBlock(input: unknown, side: "home" | "away"): NagradionTeamBlock {
 }
 
 /**
+ * Выбор профилей тёзок (v1.0.65): ключ — ФИО из протокола, значение —
+ * id существующей персоны либо NEW_PERSON_PICK. Ключи, чьего ФИО в
+ * протоколе больше нет (строку переименовали/удалили), отбрасываются
+ * молча; кривое значение — ошибка: админ должен знать, что выбор не применился.
+ */
+function personPicks(raw: unknown, knownKeys: Set<string>): Record<string, string> {
+  if (raw == null) return {};
+  if (!isDictRaw(raw)) bad("выбор профилей тёзок: ожидается объект");
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw).slice(0, LIMITS.picks)) {
+    const key = personPickKey(k);
+    if (!knownKeys.has(key)) continue;
+    if (typeof v !== "string") bad(`выбор профиля для «${k}»: ожидалась строка`);
+    const val = v.trim();
+    if (val === NEW_PERSON_PICK) out[key] = val;
+    else if (/^[A-Za-z0-9_-]{1,64}$/.test(val)) out[key] = val;
+    else bad(`выбор профиля для «${k}»: неизвестное значение`);
+  }
+  return out;
+}
+
+/**
  * Перепроверить и пересобрать протокол, присланный клиентом (после
  * редактирования в превью). Бросает NagradionValidationError с понятным
  * текстом; на выходе — безопасный NagradionProtocol.
@@ -214,6 +239,28 @@ export function validateNagradionProtocol(input: unknown, url: string): Nagradio
     }))
     .filter((w) => w.message);
 
+  const home = teamBlock(teams.home, "home");
+  const away = teamBlock(teams.away, "away");
+  const events = eventsRaw.map(event).filter((e): e is NagradionMatchEvent => e !== null);
+  const referees = refereesRaw.map(referee);
+
+  // все ФИО протокола — допустимые ключи выбора профилей тёзок
+  const names = new Set<string>();
+  const addName = (n: string | undefined | null) => {
+    if (n) names.add(personPickKey(n));
+  };
+  for (const t of [home, away]) {
+    for (const p of t.players) addName(p.name);
+    for (const o of t.officials) addName(o.fullName);
+  }
+  for (const e of events) {
+    addName(e.author?.name);
+    addName(e.subIn?.name);
+    addName(e.subOut?.name);
+  }
+  for (const r of referees) addName(r.fullName);
+  const picks = personPicks(d.personPicks, names);
+
   return {
     matchId: int(d.matchId, "id матча", 0, 100_000_000) ?? 0,
     url,
@@ -231,12 +278,10 @@ export function validateNagradionProtocol(input: unknown, url: string): Nagradio
       city: string(stadium.city, "стадион · город"),
       address: string(stadium.address, "стадион · адрес"),
     },
-    teams: {
-      home: teamBlock(teams.home, "home"),
-      away: teamBlock(teams.away, "away"),
-    },
-    events: eventsRaw.map(event).filter((e): e is NagradionMatchEvent => e !== null),
-    referees: refereesRaw.map(referee),
+    teams: { home, away },
+    events,
+    referees,
     warnings,
+    ...(Object.keys(picks).length > 0 ? { personPicks: picks } : {}),
   };
 }

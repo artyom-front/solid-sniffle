@@ -489,10 +489,17 @@ export function MergePanel({ bump }: { bump: () => void }) {
       `Объединить команды?\n\n«${fromTeam?.name}» будет удалена, вся её история (${fromTeam?.links.matches ?? 0} матчей, ${fromTeam?.links.registrations ?? 0} заявок) перейдёт команде «${toTeam?.name}» — она станет правопреемником.`
     )) return;
     setBusy(true);
-    const res = await apiPost<{ transferred: Record<string, number> }>("/api/admin/merge", { fromId, toId, type: mode === "teams" ? "team" : "person" });
+    const res = await apiPost<{ transferred: Record<string, number>; alreadyMerged?: boolean }>("/api/admin/merge", { fromId, toId, type: mode === "teams" ? "team" : "person" });
     setBusy(false);
     if (!res.ok) return toast.error(res.error, { duration: 8000 });
     const t = res.data?.transferred;
+    // v1.0.65: повторный Merge уже объединённого профиля — не ошибка
+    if (res.data?.alreadyMerged) {
+      toast.info("Этот профиль уже был объединён ранее — осталось меньше записей с таким ФИО");
+      setFromId(""); setToId("");
+      bump();
+      return;
+    }
     if (mode === "teams") {
       toast.success(`Команды объединены: правопреемник получил ${t?.matches ?? 0} матчей, ${t?.registrations ?? 0} заявок, ${t?.events ?? 0} событий`);
     } else {
