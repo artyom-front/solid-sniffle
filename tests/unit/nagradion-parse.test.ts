@@ -9,6 +9,7 @@ import { describe, test, expect, afterEach } from "bun:test";
 import { parseNagradionMatch, parseMinute, splitFullName } from "../../src/lib/nagradion/parse";
 import { fetchNagradionProtocol, NagradionError } from "../../src/lib/nagradion/client";
 import { validateNagradionProtocol, NagradionValidationError } from "../../src/lib/nagradion/validate";
+import { NEW_PERSON_PICK, personPickKey } from "../../src/lib/nagradion/types";
 
 function player(fullName: string, number: number, bench = 0, extra: Record<string, unknown> = {}) {
   return { bench, number, fullName, playerId: 1, memberId: 1, captain: false, goalkeeper: false, labels: [], events: [], ...extra };
@@ -359,5 +360,51 @@ describe("сквозная заявка (ф) и валидация проток�
     const brokenSub = base();
     brokenSub.events.push({ icon: "substitution", team: "away", minute: 60, subIn: { name: "Иванов Иван" } });
     expect(validateNagradionProtocol(brokenSub, "url").events).toHaveLength(6);
+  });
+});
+
+// ============================================================
+// v1.0.65: тёзки — выбор профиля в форме (personPicks). Инцидент
+// «Кураков Роман» (матч 3917646): два профиля в базе → гол и автогол
+// не сопоставились → матч завершился 1:5 вместо 2:6.
+// ============================================================
+describe("выбор профиля тёзки в форме (personPicks)", () => {
+  const base = () => JSON.parse(JSON.stringify(parseNagradionMatch(fixture(), "url")));
+
+  test("personPickKey: регистр и лишние пробелы не важны", () => {
+    expect(personPickKey("  Кураков   Роман ")).toBe("кураков роман");
+    expect(personPickKey("КУРАКОВ Роман")).toBe("кураков роман");
+    expect(NEW_PERSON_PICK).toBe("__new__");
+  });
+
+  test("выбор игрока и «другой человек» для автора события — проходят, ключ нормализуется", () => {
+    const p = base();
+    p.personPicks = {
+      "  Васильев   ЕГОР ": "person-id-1", // ключ в ином регистре/с пробелами
+      "чемерилов николай": NEW_PERSON_PICK, // автор двух голов — другой человек
+    };
+    const v = validateNagradionProtocol(p, "url");
+    expect(v.personPicks).toEqual({ "васильев егор": "person-id-1", "чемерилов николай": NEW_PERSON_PICK });
+  });
+
+  test("выбор по ФИО, которого нет в протоколе, молча отбрасывается; пустой объект не возвращается", () => {
+    const p = base();
+    p.personPicks = { "Кто-то Чужой": "person-id-9" };
+    expect(validateNagradionProtocol(p, "url").personPicks).toBeUndefined();
+    // «мусорный» пустой объект тоже не попадает в протокол
+    p.personPicks = {};
+    expect("personPicks" in validateNagradionProtocol(p, "url")).toBe(false);
+  });
+
+  test("неверное значение и не-объект — понятная ошибка (422)", () => {
+    const bad = base();
+    bad.personPicks = { "Васильев Егор": "id с пробелами!" };
+    expect(() => validateNagradionProtocol(bad, "url")).toThrow(/выбор профиля для «Васильев Егор»/);
+    const notObject = base();
+    notObject.personPicks = ["x"];
+    expect(() => validateNagradionProtocol(notObject, "url")).toThrow(/выбор профилей тёзок/);
+    const notString = base();
+    notString.personPicks = { "Васильев Егор": 42 };
+    expect(() => validateNagradionProtocol(notString, "url")).toThrow(NagradionValidationError);
   });
 });

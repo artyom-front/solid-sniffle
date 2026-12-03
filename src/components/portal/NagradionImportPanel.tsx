@@ -15,10 +15,19 @@
 //     (карточка после своей замены помечается «(Не на поле)»), сквозную
 //     заявку (метка «*» со сноской — международная конвенция, у
 //     Наградиона — буква «ф»);
-//  3. «Импортировать» — запись; отчёт показывает план/предупреждения,
-//     а по тёзкам — СРАВНЕНИЕ кандидатов бок-о-бок с кнопкой Merge.
-//     Если матч уже завершён — кнопка «Вернуть в работу и повторить»
+//  3. «Импортировать» — запись; отчёт показывает план/предупреждения.
+//     Если матч уже завершён — кнопка «Вернуть матч в работу и повторить»
 //     (протокол перезапишется, дисциплина пересчитается).
+//
+// v1.0.65 — ТЁЗКИ (инцидент «Кураков Роман», матч 3917646: два профиля в
+// базе → гол и автогол не записались → матч завершился 1:5 вместо 2:6):
+//  • тёзки видны СРАЗУ после «Загрузить матч», а не после записи;
+//  • в строке игрока/представителя — выбор профиля (или «другой человек —
+//    создать профиль»): Merge не обязателен, тёзки бывают разными людьми;
+//  • Merge доступен тут же (сравнение бок-о-бок), повторное нажатие и
+//    пересекающиеся профили больше не дают ошибку;
+//  • матч с несопоставленными строками не завершается автоматически —
+//    отчёт говорит, что именно не записалось.
 //
 // Отредактированный протокол перед записью СТРОГО перепроверяется на
 // сервере (validate.ts) — клиенту не доверяем.
@@ -30,11 +39,11 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { Globe, Loader2, Play, ClipboardCheck, AlertTriangle, CheckCircle2, RotateCcw, GitMerge, X, Plus, UserRound } from "lucide-react";
+import { Globe, Loader2, Play, ClipboardCheck, AlertTriangle, CheckCircle2, RotateCcw, GitMerge, X, Plus, UserRound, UserCheck } from "lucide-react";
 import { apiPost } from "./hooks";
 import type { OverviewDTO } from "./types";
-import type { NagradionProtocol, NagradionMergeSuggestion } from "@/lib/nagradion/types";
-import { NAGRADION_EVENT_ICON_MAP, NAGRADION_STAFF_ROLE_MAP, NAGRADION_REFEREE_ROLE_MAP } from "@/lib/nagradion/types";
+import type { NagradionProtocol, NagradionMergeSuggestion, NagradionMergeCandidate } from "@/lib/nagradion/types";
+import { NAGRADION_EVENT_ICON_MAP, NAGRADION_STAFF_ROLE_MAP, NAGRADION_REFEREE_ROLE_MAP, NEW_PERSON_PICK, personPickKey } from "@/lib/nagradion/types";
 import { STAFF_ROLE_OPTIONS } from "@/lib/registration-roles";
 
 interface ImportAction {
@@ -51,12 +60,18 @@ interface NagradionResult {
   actions: ImportAction[];
   warnings: { code: string; message: string }[];
   computedScore: { home: number; away: number } | null;
+  sourceScore?: { home: number; away: number } | null;
+  unmapped?: { events: number; persons: number };
   mergeSuggestions: NagradionMergeSuggestion[];
+  /** профили, применённые по выбору из формы (для «создать профиль» — id новой персоны) */
+  picked?: { key: string; personId: string; name: string; created: boolean }[];
 }
 
 interface FetchResponse {
   ok: boolean;
   protocol?: NagradionProtocol;
+  /** тёзки базы для ФИО протокола — показываются в форме до записи */
+  suggestions?: NagradionMergeSuggestion[];
 }
 
 interface ApplyResponse {
@@ -117,6 +132,29 @@ function localInputToIso(v: string): string | null {
 const staffRoleOf = (roleName: string): string => NAGRADION_STAFF_ROLE_MAP[roleName.trim().toLowerCase()] ?? "";
 const refereeRoleOf = (roleName: string): string => NAGRADION_REFEREE_ROLE_MAP[roleName.trim().toLowerCase()] ?? "";
 
+/** Карточка тёзки одной строкой: дата рождения, команды, история — по ним отличают людей */
+function candidateLabel(c: NagradionMergeCandidate): string {
+  const parts = [c.birthDate ? `род. ${c.birthDate}` : "дата рождения не указана"];
+  if (c.teams.length > 0) parts.push(c.teams.join(", "));
+  const history: string[] = [];
+  if (c.events) history.push(`событий: ${c.events}`);
+  if (c.lineups) history.push(`матчей в составе: ${c.lineups}`);
+  if (history.length === 0) history.push("истории нет");
+  return `${parts.join(" · ")} · ${history.join(", ")}`;
+}
+
+/** Группы тёзок из загрузки + неразрешённые из отчёта записи (по нормализованному ФИО) */
+function unionSuggestions(base: NagradionMergeSuggestion[], extra: NagradionMergeSuggestion[]): NagradionMergeSuggestion[] {
+  const out = base.map((s) => ({ ...s }));
+  for (const s of extra) {
+    const key = personPickKey(s.who);
+    const i = out.findIndex((x) => personPickKey(x.who) === key);
+    if (i >= 0) out[i] = s;
+    else out.push(s);
+  }
+  return out;
+}
+
 export function NagradionImportPanel({ bump, overview }: { bump: () => void; overview: OverviewDTO | null }) {
   const [url, setUrl] = useState("https://rfs21.nagradion.ru/tournament45510/match/3917638");
   const [leagueId, setLeagueId] = useState("");
@@ -129,6 +167,10 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
   const [protocol, setProtocol] = useState<NagradionProtocol | null>(null);
   const [result, setResult] = useState<NagradionResult | null>(null);
   const [blockError, setBlockError] = useState("");
+  // тёзки: группы кандидатов по ФИО (после загрузки и после каждой записи)
+  const [suggestions, setSuggestions] = useState<NagradionMergeSuggestion[]>([]);
+  const [mergeErrors, setMergeErrors] = useState<Record<string, string>>({});
+  const [mergedNames, setMergedNames] = useState<string[]>([]);
 
   const leagues = overview?.leagues ?? [];
   const league = leagues.find((l) => l.id === (leagueId || leagues[0]?.id));
@@ -153,7 +195,15 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
     }
     setProtocol(res.data.protocol);
     setResult(null);
-    toast.success("Матч загружен — проверьте и отредактируйте форму перед записью");
+    setSuggestions(res.data.suggestions ?? []);
+    setMergeErrors({});
+    setMergedNames([]);
+    const namesakes = (res.data.suggestions ?? []).length;
+    toast.success(
+      namesakes > 0
+        ? `Матч загружен. Внимание: у ${namesakes} ФИО в базе несколько профилей — укажите нужный в форме (блок «Тёзки»)`
+        : "Матч загружен — проверьте и отредактируйте форму перед записью"
+    );
   };
 
   // ---------- Шаг 3: применить (правленый) протокол ----------
@@ -183,24 +233,117 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
     }
     const r = res.data?.result ?? null;
     setResult(r);
+    // тёзки, оставшиеся неразрешёнными, — в блок «Тёзки» (группы из загрузки
+    // сохраняются: выбор профиля в строках продолжают быть видны)
+    if (r) setSuggestions((prev) => unionSuggestions(prev, r.mergeSuggestions));
+    // «другой человек — создать профиль» сработал: запоминаем созданный
+    // профиль вместо «создать», иначе повторный импорт создаст ещё один дубль
+    if (r && !dryRun) rememberCreatedPicks(r.picked ?? []);
     if (dryRun) toast.info(`Проверка без записи: создать ${r?.actions.filter((a) => a.status === "created").length ?? 0}, предупреждений ${r?.warnings.length ?? 0}`);
     else {
-      toast.success(`Импорт выполнен: предупреждений ${r?.warnings.length ?? 0}`);
+      const notCompleted = r?.warnings.some((w) => w.code === "NOT_COMPLETED") ?? false;
+      if (notCompleted) toast.warning(`Протокол записан не целиком — матч оставлен в работе. Неразрешённых строк: ${r?.unmapped?.persons ?? "?"}, событий: ${r?.unmapped?.events ?? "?"}`);
+      else toast.success(`Импорт выполнен: предупреждений ${r?.warnings.length ?? 0}`);
       bump();
     }
   };
 
   // ---------- Merge профилей тёзок ----------
   const mergePerson = async (fromId: string, toId: string, who: string) => {
+    const key = personPickKey(who);
+    setMergeErrors((prev) => ({ ...prev, [key]: "" }));
     setBusy("merge");
-    const res = await apiPost<{ ok: boolean }>("/api/admin/merge", { fromId, toId, type: "person" });
+    const res = await apiPost<{ ok: boolean; alreadyMerged?: boolean; transferred?: Record<string, number> }>("/api/admin/merge", {
+      fromId,
+      toId,
+      type: "person",
+    });
     setBusy("");
     if (!res.ok) {
+      // ошибка — рядом с карточками тёзок (не только тостом): объясняет, что делать
+      setMergeErrors((prev) => ({ ...prev, [key]: res.error ?? "Merge не удался" }));
       toast.error(res.error ?? "Merge не удался");
       return;
     }
-    toast.success(`Профили «${who}» объединены — повторите импорт, строка сопоставится`);
-    setResult((prev) => (prev ? { ...prev, mergeSuggestions: prev.mergeSuggestions.filter((s) => s.who !== who) } : prev));
+    const moved = res.data?.transferred;
+    const total = moved ? Object.values(moved).reduce((a, b) => a + b, 0) : null;
+    if (res.data?.alreadyMerged) {
+      toast.info(`«${who}»: этот профиль уже был объединён ранее — в базе остался один, строка сопоставится сама`);
+    } else {
+      toast.success(
+        total === 0
+          ? `Профили «${who}» объединены (у дубля не было своей истории)`
+          : `Профили «${who}» объединены — в оставшийся профиль передано записей: ${total}. Повторите импорт`
+      );
+    }
+    setSuggestions((prev) => prev.filter((s) => personPickKey(s.who) !== key));
+    setMergedNames((prev) => (prev.includes(who) ? prev : [...prev, who]));
+    // выбор в строке — на оставшийся профиль (выбранный ранее дубль удалён)
+    patch((p) => {
+      if (!p.personPicks) return;
+      const cur = p.personPicks[key];
+      if (cur === undefined) return;
+      if (cur === fromId || cur === toId) p.personPicks[key] = toId;
+    });
+  };
+
+  // ---------- тёзки: выбор профиля в строке формы ----------
+  /** После записи: «создать профиль» → id созданного профиля (в выборе и в карточках тёзок) */
+  const rememberCreatedPicks = (picked: NonNullable<NagradionResult["picked"]>) => {
+    const created = picked.filter((p) => p.created);
+    if (created.length === 0) return;
+    setProtocol((prev) => {
+      if (!prev?.personPicks) return prev;
+      const next = structuredClone(prev);
+      for (const p of created) {
+        if (next.personPicks?.[p.key] === NEW_PERSON_PICK) next.personPicks[p.key] = p.personId;
+      }
+      return next;
+    });
+    setSuggestions((prev) =>
+      prev.map((s) => {
+        const key = personPickKey(s.who);
+        const add = created.filter((p) => p.key === key && !s.candidates.some((c) => c.id === p.personId));
+        if (add.length === 0) return s;
+        return {
+          ...s,
+          candidates: [
+            ...s.candidates.map((c) => ({ ...c })),
+            ...add.map((p) => ({ id: p.personId, name: p.name, teams: [], roles: [], birthDate: null, events: 0, lineups: 0 })),
+          ],
+        };
+      })
+    );
+  };
+
+  const groupFor = (fullName: string) => suggestions.find((s) => s.who === fullName || personPickKey(s.who) === personPickKey(fullName)) ?? null;
+  const pickOf = (fullName: string) => protocol?.personPicks?.[personPickKey(fullName)] ?? "";
+  const setPick = (fullName: string, value: string) =>
+    patch((p) => {
+      p.personPicks ??= {};
+      if (value) p.personPicks[personPickKey(fullName)] = value;
+      else delete p.personPicks[personPickKey(fullName)];
+    });
+
+  /** Выпадающий список «чей это профиль» для строки с тёзками; null — ФИО уникально */
+  const pickSelect = (fullName: string) => {
+    const group = groupFor(fullName);
+    if (!group) return null;
+    const cur = pickOf(fullName);
+    return (
+      <select
+        className={`h-7 rounded-md border px-1 text-[11px] ${cur ? "border-violet-200 bg-white" : "border-violet-400 bg-violet-50 font-semibold text-violet-800"}`}
+        value={cur}
+        title="В базе несколько профилей с таким ФИО — укажите, какой из них этот человек (или создайте новый)"
+        onChange={(e) => setPick(fullName, e.target.value)}
+      >
+        <option value="">тёзки: выберите профиль</option>
+        {group.candidates.map((c) => (
+          <option key={c.id} value={c.id}>{candidateLabel(c)}</option>
+        ))}
+        <option value={NEW_PERSON_PICK}>другой человек — создать профиль</option>
+      </select>
+    );
   };
 
   // ---------- утилиты редактирования протокола ----------
@@ -249,7 +392,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
             Загрузить матч
           </Button>
           {protocol && (
-            <Button size="sm" variant="ghost" className="text-xs text-zinc-400" onClick={() => { setProtocol(null); setResult(null); setBlockError(""); }} disabled={busy !== ""}>
+            <Button size="sm" variant="ghost" className="text-xs text-zinc-400" onClick={() => { setProtocol(null); setResult(null); setBlockError(""); setSuggestions([]); setMergeErrors({}); setMergedNames([]); }} disabled={busy !== ""}>
               <RotateCcw className="mr-1 h-3.5 w-3.5" /> Сбросить
             </Button>
           )}
@@ -328,7 +471,88 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
           <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 text-xs text-emerald-800">
             <b>Проверьте и при необходимости поправьте данные до записи.</b> Всё, что в форме, уедет в базу как есть:
             счёт, дата, стадион, составы с номерами, должности (выпадающие списки), события, судьи.
+            {suggestions.length > 0 && (
+              <span className="mt-1 block font-semibold text-violet-800">
+                <UserCheck className="mr-1 inline h-3.5 w-3.5" />
+                У {suggestions.length} ФИО в базе несколько профилей (тёзки): пока профиль не выбран, строки с этими ФИО и их события не запишутся,
+                а матч не завершится автоматически.
+              </span>
+            )}
           </div>
+
+          {/* Тёзки: выбрать профиль (или слить дубли) ДО записи */}
+          {suggestions.length > 0 && (
+            <div className="space-y-2 rounded-lg border border-violet-200 bg-violet-50 p-3">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-violet-700">
+                <UserCheck className="h-3.5 w-3.5" /> Тёзки: укажите, какой профиль принадлежит каждому ФИО ({suggestions.length})
+              </p>
+              <p className="text-[11px] text-violet-700">
+                Нажмите «Это он» у нужного профиля (или выберите его в строке игрока/штаба/судьи). Если это два разных человека — у одного из них
+                нажмите «другой человек — создать профиль». Если профили — дубли одного человека, их можно объединить (Merge, супер-админ).
+              </p>
+              {suggestions.map((s) => {
+                const key = personPickKey(s.who);
+                const cur = pickOf(s.who);
+                const err = mergeErrors[key];
+                return (
+                  <div key={key} className="rounded-md border border-violet-200 bg-white p-2">
+                    <p className="text-xs font-semibold text-zinc-700">
+                      «{s.who}» — в базе {s.candidates.length} профиля:
+                      {cur && (
+                        <span className="ml-2 font-normal text-violet-700">
+                          {cur === NEW_PERSON_PICK ? "выбрано: другой человек (будет создан профиль)" : "профиль выбран ✓"}
+                        </span>
+                      )}
+                    </p>
+                    <div className="mt-1 grid gap-2 sm:grid-cols-2">
+                      {s.candidates.map((c) => (
+                        <div key={c.id} className={`rounded border p-2 text-[11px] ${cur === c.id ? "border-violet-400 bg-violet-50/70" : "border-zinc-100 bg-zinc-50/60"}`}>
+                          <p className="font-semibold text-zinc-700">{c.name}</p>
+                          <p className="text-zinc-500">{candidateLabel(c)}</p>
+                          <p className="text-zinc-400">{c.roles.length > 0 ? c.roles.join(", ") : "без ролей"}</p>
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            <Button
+                              size="sm" variant={cur === c.id ? "default" : "outline"}
+                              className="h-6 bg-violet-600 text-[10px] hover:bg-violet-700"
+                              onClick={() => setPick(s.who, c.id)}
+                              disabled={busy !== ""}
+                            >
+                              <UserCheck className="mr-1 h-3 w-3" /> {cur === c.id ? "Выбран" : "Это он"}
+                            </Button>
+                            {s.candidates.length === 2 && (
+                              <Button
+                                size="sm" variant="outline" className="h-6 text-[10px]"
+                                onClick={() => mergePerson(c.id, s.candidates.find((x) => x.id !== c.id)!.id, s.who)}
+                                disabled={busy !== ""}
+                                title="Это дубли одного человека: слить этот профиль в оставшийся (Merge доступен супер-админу)"
+                              >
+                                {busy === "merge" ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <GitMerge className="mr-1 h-3 w-3" />} Слить в другой профиль
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    {s.candidates.length > 2 && (
+                      <p className="mt-1 text-[11px] text-zinc-500">Профилей больше двух: выберите нужный кнопкой «Это он» — объединять их отсюда нельзя.</p>
+                    )}
+                    {err && <p className="mt-1 text-[11px] font-semibold text-red-700">Merge не выполнен: {err}</p>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Merge сделан: подсказка остаётся (тост исчезает через секунды) */}
+          {mergedNames.length > 0 && (
+            <div className="flex items-start gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+              <GitMerge className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                Профили объединены: {mergedNames.join(", ")}. Нажмите «Импортировать» ещё раз — строки сопоставятся с оставшимся профилем
+                (если матч ещё в работе, возврат не нужен; если уже завершён — «Вернуть матч в работу и повторить импорт»).
+              </span>
+            </div>
+          )}
 
           {/* Шапка матча */}
           <div className="rounded-lg border border-zinc-200 bg-white p-3">
@@ -464,6 +688,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                               *
                             </span>
                           )}
+                          {pickSelect(pl.name)}
                           <select
                             className="h-7 rounded-md border border-zinc-200 bg-white px-1"
                             value={pl.bench === 0 ? "0" : "1"}
@@ -529,6 +754,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                               onChange={(e) => patch((p) => { p.teams[side].officials[i].role = e.target.value; })}
                               className="h-7 w-40 text-zinc-400"
                             />
+                            {pickSelect(off.fullName)}
                             <select
                               className={`h-7 rounded-md border px-1 ${auto || off.roleCode !== undefined ? "border-zinc-200 bg-white" : "border-amber-300 bg-amber-50"}`}
                               value={off.roleCode ?? auto}
@@ -617,6 +843,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                           value={ev.author?.name ?? ""} placeholder="автор" onChange={(e) => patch((p) => { p.events[i].author = { name: e.target.value }; })}
                           className="h-7 flex-1"
                         />
+                        {ev.author && pickSelect(ev.author.name)}
                         {offPitch && (
                           <span className="shrink-0 text-[11px] text-zinc-400" title="Игрок уже заменён (не на поле)">
                             (Не на поле)
@@ -662,6 +889,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                       onChange={(e) => patch((p) => { p.referees[i].role = e.target.value; })}
                       className="h-7 w-36 text-zinc-400"
                     />
+                    {pickSelect(ref.fullName)}
                     <select
                       className={`h-7 rounded-md border px-1 ${auto || ref.roleCode !== undefined ? "border-zinc-200 bg-white" : "border-amber-300 bg-amber-50"}`}
                       value={ref.roleCode ?? auto}
@@ -703,38 +931,6 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
         </div>
       )}
 
-      {/* ---------- Тёзки: сравнение и Merge ---------- */}
-      {result?.mergeSuggestions && result.mergeSuggestions.length > 0 && (
-        <div className="space-y-2 rounded-lg border border-violet-200 bg-violet-50 p-3">
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-violet-700">
-            <GitMerge className="h-3.5 w-3.5" /> Тёзки: объедините профили, затем повторите импорт ({result.mergeSuggestions.length})
-          </p>
-          {result.mergeSuggestions.map((s) => (
-            <div key={s.who} className="rounded-md border border-violet-200 bg-white p-2">
-              <p className="text-xs font-semibold text-zinc-700">«{s.who}» — в базе {s.candidates.length} профиля:</p>
-              <div className="mt-1 grid gap-2 sm:grid-cols-2">
-                {s.candidates.map((c) => (
-                  <div key={c.id} className="rounded border border-zinc-100 bg-zinc-50/60 p-2 text-[11px]">
-                    <p className="font-semibold text-zinc-700">{c.name}</p>
-                    <p className="text-zinc-400">{c.id}</p>
-                    <p className="text-zinc-500">{c.teams.length > 0 ? c.teams.join(" · ") : "заявок нет"}</p>
-                    <p className="text-zinc-500">{c.roles.join(", ") || "без ролей"}</p>
-                    <Button
-                      size="sm" variant="outline" className="mt-1 h-6 text-[10px]"
-                      onClick={() => mergePerson(c.id, s.candidates.find((x) => x.id !== c.id)!.id, s.who)}
-                      disabled={busy !== "" || s.candidates.length !== 2}
-                      title={s.candidates.length === 2 ? "Слить этот дубль в оставшийся профиль (Merge доступен супер-админу)" : "Merge — только для двух профилей: обработайте остальные тёзки вручную"}
-                    >
-                      <GitMerge className="mr-1 h-3 w-3" /> Слить в другой профиль
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
       {/* ---------- Предупреждения ---------- */}
       {result && result.warnings.length > 0 && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
@@ -743,7 +939,15 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
           </p>
           <ul className="mt-1 space-y-0.5 text-xs text-amber-700">
             {result.warnings.map((w, i) => (
-              <li key={i}>• {w.message}</li>
+              <li key={i} className={w.code === "NOT_COMPLETED" || w.code === "EVENTS_NOT_WRITTEN" ? "font-semibold text-red-700" : ""}>
+                • {w.message}
+                {w.code === "NOT_COMPLETED" && protocol && (
+                  <span className="font-normal text-zinc-600">
+                    {" — "}разрешите тёзки в блоке «Тёзки» формы (или снимите флажок «завершать сыгранный матч», если матч должен остаться в работе)
+                    и нажмите «Импортировать» ещё раз: матч оставлен в работе, повторная запись не требует возврата.
+                  </span>
+                )}
+              </li>
             ))}
           </ul>
         </div>
@@ -752,10 +956,14 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
       {/* ---------- План записи / отчёт ---------- */}
       {result && (
         <div className="rounded-lg border border-zinc-200 bg-white p-3">
-          <p className="flex items-center gap-1.5 text-xs font-semibold">
+          <p className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
             {result.ok ? (result.dryRun ? "План записи (проверка, без записи)" : "Протокол применён") : "Импорт остановлен"}
-            {result.computedScore && ` · счёт по событиям ${result.computedScore.home}:${result.computedScore.away}`}
+            {result.computedScore && ` · счёт по записанным событиям ${result.computedScore.home}:${result.computedScore.away}`}
+            {result.computedScore && result.sourceScore &&
+              (result.sourceScore.home !== result.computedScore.home || result.sourceScore.away !== result.computedScore.away) && (
+                <span className="font-semibold text-red-700">— в источнике {result.sourceScore.home}:{result.sourceScore.away}: часть событий не записана</span>
+              )}
           </p>
           <div className="mt-2 max-h-72 overflow-auto rounded-md border border-zinc-100">
             <table className="w-full text-xs">

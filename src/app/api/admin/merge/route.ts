@@ -8,6 +8,7 @@
 // новая команда становится правопреемником — ей передаются ВСЯ история
 // (матчи, заявки, события протоколов), старая удаляется.
 
+import { Prisma } from "@prisma/client";
 import { normalizeRoles } from "@/lib/roles";
 import { db } from "@/lib/db";
 import { requireRole, HttpError, type SessionUser } from "@/lib/auth";
@@ -118,94 +119,141 @@ export const dynamic = "force-dynamic";
 
 // ============================================================
 // Merge персон (эпик 4)
+//
+// v1.0.65 (инцидент импорта 3917646): Merge — один из двух выходов из
+// «тёзок», поэтому он обязан проходить повторно и на пересекающихся
+// профилях:
+//  • идемпотентность: повторный Merge уже объединённого профиля (двойное
+//    нажатие, вторая вкладка) отвечает «уже объединено», а не 404;
+//  • конфликты уникальных ключей разрешаются, а не роняют транзакцию:
+//    одна и та же роль в матче (MatchOfficial) и оценка судье от того же
+//    автора (RefereeRating) — дубль удаляется, остальное перепривязывается.
 // ============================================================
+const MERGE_ZERO_STATS = () => ({
+  events: 0, assists: 0, registrations: 0, suspensions: 0,
+  lineups: 0, ratings: 0, officialRoles: 0, refereed: 0, users: 0,
+});
+
 async function mergePersons(fromId: string, toId: string, user: SessionUser) {
   const from = await db.person.findUnique({ where: { id: fromId } });
   const to = await db.person.findUnique({ where: { id: toId } });
-  if (!from || !to) throw new HttpError(404, "Один из профилей не найден");
+  if (!to) throw new HttpError(404, "Профиль-правопреемник не найден — возможно, его уже объединили с другим");
+  // уже объединён ранее: желаемое состояние достигнуто, это не ошибка
+  if (!from) {
+    return Response.json({ ok: true, alreadyMerged: true, transferred: MERGE_ZERO_STATS() });
+  }
 
-  const stats = {
-    events: 0, assists: 0, registrations: 0, suspensions: 0,
-    lineups: 0, ratings: 0, refereed: 0, users: 0,
-  };
+  const stats = MERGE_ZERO_STATS();
 
-  await db.$transaction(async (tx) => {
-    // 1. События протоколов
-    const evs = await tx.matchEvent.findMany({ where: { personId: fromId } });
-    stats.events = evs.length;
-    await tx.matchEvent.updateMany({ where: { personId: fromId }, data: { personId: toId } });
+  try {
+    await db.$transaction(async (tx) => {
+      // 1. События протоколов
+      stats.events = await tx.matchEvent.count({ where: { personId: fromId } });
+      await tx.matchEvent.updateMany({ where: { personId: fromId }, data: { personId: toId } });
 
-    // 2. Ассисты
-    const assists = await tx.matchEvent.findMany({ where: { assistPersonId: fromId } });
-    stats.assists = assists.length;
-    await tx.matchEvent.updateMany({ where: { assistPersonId: fromId }, data: { assistPersonId: toId } });
+      // 2. Ассисты
+      stats.assists = await tx.matchEvent.count({ where: { assistPersonId: fromId } });
+      await tx.matchEvent.updateMany({ where: { assistPersonId: fromId }, data: { assistPersonId: toId } });
 
-    // 3. Заявки: конфликт — только АКТИВНАЯ заявка того же (сезон+команда)
-    // у правопреемника (v1.0.23: закрытые исторические заявки могут дублироваться)
-    const regs = await tx.registration.findMany({ where: { personId: fromId } });
-    stats.registrations = regs.length;
-    for (const r of regs) {
-      const conflict = await tx.registration.findFirst({
-        where: { personId: toId, teamId: r.teamId, seasonId: r.seasonId, endDate: null },
-      });
-      if (conflict) {
-        await tx.registration.delete({ where: { id: r.id } });
-      } else {
-        await tx.registration.update({ where: { id: r.id }, data: { personId: toId } });
+      // 3. Заявки: конфликт — только АКТИВНАЯ заявка того же (сезон+команда)
+      // у правопреемника (v1.0.23: закрытые исторические заявки могут дублироваться)
+      const regs = await tx.registration.findMany({ where: { personId: fromId } });
+      stats.registrations = regs.length;
+      for (const r of regs) {
+        const conflict = await tx.registration.findFirst({
+          where: { personId: toId, teamId: r.teamId, seasonId: r.seasonId, endDate: null },
+        });
+        if (conflict) {
+          await tx.registration.delete({ where: { id: r.id } });
+        } else {
+          await tx.registration.update({ where: { id: r.id }, data: { personId: toId } });
+        }
       }
-    }
 
-    // 4. Дисквалификации
-    const susp = await tx.suspension.findMany({ where: { personId: fromId } });
-    stats.suspensions = susp.length;
-    await tx.suspension.updateMany({ where: { personId: fromId }, data: { personId: toId } });
+      // 4. Дисквалификации
+      stats.suspensions = await tx.suspension.count({ where: { personId: fromId } });
+      await tx.suspension.updateMany({ where: { personId: fromId }, data: { personId: toId } });
 
-    // 5. Заявки на матчи: при конфликте (тот же матч) — удаляем дубль
-    const lineups = await tx.lineupEntry.findMany({ where: { personId: fromId } });
-    stats.lineups = lineups.length;
-    for (const l of lineups) {
-      const conflict = await tx.lineupEntry.findUnique({
-        where: { matchId_personId: { matchId: l.matchId, personId: toId } },
-      });
-      if (conflict) {
-        await tx.lineupEntry.delete({ where: { id: l.id } });
-      } else {
-        await tx.lineupEntry.update({ where: { id: l.id }, data: { personId: toId } });
+      // 5. Заявки на матчи: при конфликте (тот же матч) — удаляем дубль
+      const lineups = await tx.lineupEntry.findMany({ where: { personId: fromId } });
+      stats.lineups = lineups.length;
+      for (const l of lineups) {
+        const conflict = await tx.lineupEntry.findUnique({
+          where: { matchId_personId: { matchId: l.matchId, personId: toId } },
+        });
+        if (conflict) {
+          await tx.lineupEntry.delete({ where: { id: l.id } });
+        } else {
+          await tx.lineupEntry.update({ where: { id: l.id }, data: { personId: toId } });
+        }
       }
-    }
 
-    // 6. Оценки судьям (полученные)
-    const ratings = await tx.refereeRating.findMany({ where: { refereeId: fromId } });
-    stats.ratings = ratings.length;
-    await tx.refereeRating.updateMany({ where: { refereeId: fromId }, data: { refereeId: toId } });
+      // 6. Оценки судьям (полученные): уникальны (матч, автор) — дубль от
+      // того же автора в том же матче удаляем, остальное перепривязываем
+      const ratings = await tx.refereeRating.findMany({ where: { refereeId: fromId } });
+      stats.ratings = ratings.length;
+      for (const rt of ratings) {
+        const conflict = await tx.refereeRating.findUnique({
+          where: { matchId_authorUserId: { matchId: rt.matchId, authorUserId: rt.authorUserId } },
+        });
+        if (conflict) {
+          await tx.refereeRating.delete({ where: { id: rt.id } });
+        } else {
+          await tx.refereeRating.update({ where: { id: rt.id }, data: { refereeId: toId } });
+        }
+      }
 
-    // 7. Назначения в судейскую бригаду (главный судья + бригада матча)
-    const refd = await tx.match.findMany({ where: { refereeId: fromId } });
-    stats.refereed = refd.length;
-    await tx.match.updateMany({ where: { refereeId: fromId }, data: { refereeId: toId } });
-    await tx.matchOfficial.updateMany({ where: { personId: fromId }, data: { personId: toId } });
+      // 7. Назначения в судейскую бригаду (главный судья + бригада матча).
+      // Роль в матче уникальна (матч, человек, роль): дубль роли удаляем
+      const refd = await tx.match.findMany({ where: { refereeId: fromId } });
+      stats.refereed = refd.length;
+      await tx.match.updateMany({ where: { refereeId: fromId }, data: { refereeId: toId } });
+      const officials = await tx.matchOfficial.findMany({ where: { personId: fromId } });
+      stats.officialRoles = officials.length;
+      for (const off of officials) {
+        const conflict = await tx.matchOfficial.findUnique({
+          where: { matchId_personId_role: { matchId: off.matchId, personId: toId, role: off.role } },
+        });
+        if (conflict) {
+          await tx.matchOfficial.delete({ where: { id: off.id } });
+        } else {
+          await tx.matchOfficial.update({ where: { id: off.id }, data: { personId: toId } });
+        }
+      }
 
-    // 8. Пользователи
-    const users = await tx.user.findMany({ where: { personId: fromId } });
-    stats.users = users.length;
-    await tx.user.updateMany({ where: { personId: fromId }, data: { personId: toId } });
+      // 8. Пользователи
+      stats.users = await tx.user.count({ where: { personId: fromId } });
+      await tx.user.updateMany({ where: { personId: fromId }, data: { personId: toId } });
 
-    // 9. Роли объединяются (v1.0.34: объединение массивов + нормализация
-    //    корпуса), флаг судьи и позиция наследуются
-    const mergedRoles = normalizeRoles([...to.roles, ...from.roles]);
-    await tx.person.update({
-      where: { id: toId },
-      data: {
-        roles: mergedRoles,
-        isReferee: to.isReferee || from.isReferee,
-        position: to.position ?? from.position,
-        birthDate: to.birthDate ?? from.birthDate,
-      },
+      // 9. Роли объединяются (v1.0.34: объединение массивов + нормализация
+      //    корпуса), флаг судьи и позиция наследуются
+      const mergedRoles = normalizeRoles([...to.roles, ...from.roles]);
+      await tx.person.update({
+        where: { id: toId },
+        data: {
+          roles: mergedRoles,
+          isReferee: to.isReferee || from.isReferee,
+          position: to.position ?? from.position,
+          birthDate: to.birthDate ?? from.birthDate,
+        },
+      });
+
+      // 10. Удаляем дубликат
+      await tx.person.delete({ where: { id: fromId } });
     });
-
-    // 10. Удаляем дубликат
-    await tx.person.delete({ where: { id: fromId } });
-  });
+  } catch (e) {
+    // все известные пересечения обработаны выше; остаточный конфликт ключа
+    // — не «сырая» 409-я, а объяснение: данные не изменены
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      const target = Array.isArray(e.meta?.target) ? (e.meta!.target as string[]).join(", ") : String(e.meta?.target ?? "?");
+      throw new HttpError(
+        409,
+        `Профили пересекаются в записи с уникальным ключом (${target}) — объединение отменено, данные не изменены. ` +
+          "Объедините эти записи вручную или обратитесь в поддержку, приложив ссылки на оба профиля."
+      );
+    }
+    throw e;
+  }
 
   await audit(user, "Person", toId, "MERGE",
     { deleted: { id: from.id, name: `${from.lastName} ${from.firstName}` } },
