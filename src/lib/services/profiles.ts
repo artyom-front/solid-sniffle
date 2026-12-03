@@ -275,6 +275,9 @@ export async function getMatchDetail(id: string) {
         // составе, и в штабе. Публичные «Составы»: штаб = regRole != PLAYER
         // ИЛИ staffRole; подпись роли — staffRole ?? regRole.
         staffRole: l.staffRole ?? null,
+        // v1.0.64 (Наградион): сквозная заявка — игрок заявлен за ДРУГУЮ
+        // команду; отображается меткой «*» со сноской (международная конвенция)
+        crossFromLabel: l.crossFromLabel ?? null,
       })),
       ratings: match.ratings.map((r) => ({
         id: r.id,

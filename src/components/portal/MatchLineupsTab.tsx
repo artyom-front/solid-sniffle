@@ -59,6 +59,9 @@ export interface LineupRow {
    *  это «играющий сотрудник» (числится и в составе, и в штабе),
    *  у заявки-штаба — переопределение роли на матч */
   staffRole?: string | null;
+  /** v1.0.64 (Наградион, сквозная заявка): игрок заявлен за ДРУГУЮ
+   *  команду — метка «*» со сноской (на Наградионе — буква «ф») */
+  crossFromLabel?: string | null;
 }
 
 export type LineupsMatch = MatchDTO & {
@@ -269,6 +272,17 @@ export default function MatchLineupsTab({ m }: { m: LineupsMatch }) {
           <p className="p-3 text-xs text-ink3">Заявки нет</p>
         )}
       </div>
+
+      {/* v1.0.64 (Наградион): сноска «*» — игрок заявлен за ДРУГУЮ команду
+          (сквозная заявка). Международная конвенция матчевых протоколов:
+          сноска-звёздочка у имени + расшифровка под составом (на Наградионе
+          то же самое помечено буквой «ф») */}
+      {m.lineups.some((l) => l.crossFromLabel) && (
+        <p className="border-t border-sline/40 px-2 py-2 text-[10px] leading-snug text-ink3">
+          * — игрок заявлен за другую команду (сквозная заявка):{" "}
+          {[...new Set(m.lineups.filter((l) => l.crossFromLabel).map((l) => l.crossFromLabel))].join("; ")}
+        </p>
+      )}
     </div>
   );
 }
@@ -338,6 +352,11 @@ function PlayerCell({
         {l.isCaptain && (
           <span className="shrink-0 rounded bg-gold/15 px-1 font-mono text-[10px] font-bold leading-4 text-gold" title="Капитан команды в этом матче">
             К
+          </span>
+        )}
+        {l.crossFromLabel && (
+          <span className="shrink-0 text-[11px] font-semibold text-ink3" title={l.crossFromLabel}>
+            *
           </span>
         )}
         {side === "left" && !stackMarks && marksNode}

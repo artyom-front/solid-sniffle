@@ -354,6 +354,10 @@ model LineupEntry {
   /// Публичная страница показывает штаб = строки с regRole != PLAYER
   /// ИЛИ staffRole != null (роль для показа: staffRole ?? regRole).
   staffRole String?
+  /// v1.0.64 (Наградион, сквозная заявка): игрок заявлен за ДРУГУЮ команду —
+  /// на Наградионе метка «ф», у нас международная метка «*» со сноской.
+  /// Значение: «Из заявки {команда} · {турнир}». NULL — обычный игрок.
+  crossFromLabel String?
   createdAt DateTime @default(now())
 
   @@unique([matchId, personId])

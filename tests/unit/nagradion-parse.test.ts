@@ -8,6 +8,7 @@
 import { describe, test, expect, afterEach } from "bun:test";
 import { parseNagradionMatch, parseMinute, splitFullName } from "../../src/lib/nagradion/parse";
 import { fetchNagradionProtocol, NagradionError } from "../../src/lib/nagradion/client";
+import { validateNagradionProtocol, NagradionValidationError } from "../../src/lib/nagradion/validate";
 
 function player(fullName: string, number: number, bench = 0, extra: Record<string, unknown> = {}) {
   return { bench, number, fullName, playerId: 1, memberId: 1, captain: false, goalkeeper: false, labels: [], events: [], ...extra };
@@ -83,7 +84,11 @@ function fixture(opts: FixtureOpts = {}): Record<string, unknown> {
                         player("Васильев Егор", 10, 0, { events: [{ type: "goals", minute: "11′" }] }),
                         player("Егоров Максим", 9, 0, { captain: true }),
                       ] },
-                      { type: "dropdown", position: "Запасные", players: [player("Сергеев Павел", 61, 1)] },
+                      { type: "dropdown", position: "Запасные", players: [
+                        player("Сергеев Павел", 61, 1, {
+                          labels: [{ type: "secondary", label: "ф", tooltip: "Из заявки ФК Чебоксары, ПЕНАЛЬТИ.РФ - Первенство ЧР" }],
+                        }),
+                      ] },
                     ],
                     officials: [
                       { officialId: 1, fullName: "Александров Михаил", role: "Президент" },
@@ -285,5 +290,74 @@ describe("клиент Наградиона: зеркала API при слом�
     // обе попытки API видны в сообщении (страница в список не попадает)
     expect(err!.message).toContain("rfs21.nagradion.ru/api/v2");
     expect(err!.message).toContain("ffmo.ru/api/v2");
+  });
+});
+
+// ============================================================
+// v1.0.64: сквозная заявка (на Наградионе — «ф», labels[].tooltip
+// «Из заявки X, Y») и серверная валидация редактированного протокола.
+// ============================================================
+
+describe("сквозная заявка (ф) и валидация протокола из превью", () => {
+  test("labels → crossRegistration: команда и турнир источника", () => {
+    const p = parseNagradionMatch(fixture(), "url");
+    const sergeev = p.teams.home.players.find((x) => x.name === "Сергеев Павел")!;
+    expect(sergeev.crossRegistration).toEqual({
+      sourceTeam: "ФК Чебоксары",
+      sourceTournament: "ПЕНАЛЬТИ.РФ - Первенство ЧР",
+    });
+    // обычный игрок — без метки
+    expect(p.teams.home.players.find((x) => x.name === "Борцов Кирилл")!.crossRegistration ?? null).toBeNull();
+  });
+
+  test("валидация: разобранный протокол проходит и пересобирается", () => {
+    const parsed = parseNagradionMatch(fixture(), "https://rfs21.nagradion.ru/tournament45510/match/1");
+    const v = validateNagradionProtocol(JSON.parse(JSON.stringify(parsed)), parsed.url);
+    expect(v.teams.home.players).toHaveLength(4);
+    expect(v.teams.away.players).toHaveLength(1);
+    expect(v.events).toHaveLength(6);
+    expect(v.referees).toHaveLength(2);
+    // сквозная заявка пережила пересборку
+    expect(v.teams.home.players.find((x) => x.name === "Сергеев Павел")!.crossRegistration?.sourceTeam).toBe("ФК Чебоксары");
+    // fetchedAt присваивает сервер — значению клиента не доверяем
+    expect(v.fetchedAt).not.toBe(parsed.fetchedAt);
+  });
+
+  test("валидация: должность, выбранная в превью (roleCode), проходит; мусорная — нет", () => {
+    const parsed = parseNagradionMatch(fixture(), "https://rfs21.nagradion.ru/tournament45510/match/1");
+    const edited = JSON.parse(JSON.stringify(parsed));
+    edited.teams.home.officials[0].roleCode = ""; // «Президент» — осознанный пропуск
+    edited.teams.home.officials[1].roleCode = "COACH"; // выбор из превью
+    const v = validateNagradionProtocol(edited, edited.url);
+    expect(v.teams.home.officials[0].roleCode).toBe("");
+    expect(v.teams.home.officials[1].roleCode).toBe("COACH");
+
+    const hacked = JSON.parse(JSON.stringify(parsed));
+    hacked.teams.home.officials[1].roleCode = "HACKER";
+    expect(() => validateNagradionProtocol(hacked, hacked.url)).toThrow(NagradionValidationError);
+  });
+
+  test("валидация: битые значения — понятные ошибки", () => {
+    const base = () => JSON.parse(JSON.stringify(parseNagradionMatch(fixture(), "url")));
+    const badScore = base();
+    badScore.score = { home: "много", away: 1 };
+    expect(() => validateNagradionProtocol(badScore, "url")).toThrow(/счёт/);
+    const badName = base();
+    badName.teams.home.players[0].name = "Иванов";
+    expect(() => validateNagradionProtocol(badName, "url")).toThrow(/фамилия и имя/);
+    const badMinute = base();
+    badMinute.events[0].minute = 999;
+    expect(() => validateNagradionProtocol(badMinute, "url")).toThrow(/минута/);
+  });
+
+  test("валидация: неизвестный тип события и замена без пары — выбрасываются", () => {
+    const base = () => JSON.parse(JSON.stringify(parseNagradionMatch(fixture(), "url")));
+    const withUnknown = base();
+    withUnknown.events.push({ icon: "rocket", team: "home", minute: 30 });
+    expect(validateNagradionProtocol(withUnknown, "url").events).toHaveLength(6);
+
+    const brokenSub = base();
+    brokenSub.events.push({ icon: "substitution", team: "away", minute: 60, subIn: { name: "Иванов Иван" } });
+    expect(validateNagradionProtocol(brokenSub, "url").events).toHaveLength(6);
   });
 });
