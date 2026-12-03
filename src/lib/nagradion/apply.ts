@@ -8,26 +8,45 @@
 //  • dryRun: все записи идут в транзакции, которая откатывается —
 //    превью показывает полный план без записи;
 //  • повторный импорт того же матча ОБНОВЛЯЕТ протокол: события,
-//    составы и бригада перезаписываются (матч не должен быть завершён).
+//    составы и бригада перезаписываются.
 //
-// Тёзки не угадываются: 2+ персоны с тем же ФИО → строка пропускается
-// с предупреждением (сопоставьте через «Merge профилей» и повторите).
+// v1.0.64 (редактируемое превью):
+//  • протокол может прийти отредактированным с клиента — перед
+//    apply он строго перепроверяется (validate.ts);
+//  • reopen: завершённый матч можно вернуть в работу и перезаписать
+//    протокол (опция reopen: сброс + повтор, дисциплина откатывается
+//    штатным resetMatch);
+//  • тёзки не «просто предупреждение»: в отчёт возвращаются КАНДИДАТЫ
+//    (mergeSuggestions) — панель показывает сравнение бок-о-бок и
+//    кнопку Merge профилей;
+//  • должности из превью: роль штаба/судьи выбирает администратор
+//    (roleCode), «Президент»-подобные клубные должности по умолчанию
+//    пропускаются — в матчевом протоколе международных (UEFA team
+//    sheet) их нет;
+//  • сквозная заявка: игрок, заявленный за ДРУГУЮ команду, помечается
+//    «*» (международная конвенция протоколов: сноска-звёздочка) и
+//    пишется в LineupEntry.crossFromLabel;
+//  • P2002 (уникальный ключ) больше не роняет импорт 500-й: дубликаты
+//    строк ловятся и превращаются в предупреждения.
 // ============================================================
 
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import type { Prisma as PrismaTypes } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { SessionUser } from "@/lib/auth";
-import { audit, completeMatch } from "@/lib/engine/lifecycle";
+import { audit, completeMatch, resetMatch } from "@/lib/engine/lifecycle";
 import { REGISTRATION_ROLE_CODES } from "@/lib/registration-roles";
 import {
   NAGRADION_EVENT_ICON_MAP,
   NAGRADION_REFEREE_ROLE_MAP,
   NAGRADION_STAFF_ROLE_MAP,
+  type NagradionMergeCandidate,
+  type NagradionMergeSuggestion,
   type NagradionProtocol,
 } from "./types";
 import { splitFullName } from "./parse";
 
-type Tx = Prisma.TransactionClient;
+type Tx = PrismaTypes.TransactionClient;
 
 export interface NagradionApplyOptions {
   /** Создавать отсутствующие команды (по названию) */
@@ -38,6 +57,8 @@ export interface NagradionApplyOptions {
   createRegistrations?: boolean;
   /** Завершать матч (COMPLETED + дисциплина), если сыгран и есть главный судья */
   autoComplete?: boolean;
+  /** Вернуть ЗАВЕРШЁННЫЙ матч в работу (resetMatch: сброс + откат дисциплины) и перезаписать протокол */
+  reopen?: boolean;
 }
 
 export interface NagradionActionRow {
@@ -54,10 +75,15 @@ export interface NagradionApplyResult {
   actions: NagradionActionRow[];
   warnings: { code: string; message: string }[];
   computedScore: { home: number; away: number } | null;
+  /** Тёзки для сравнения: 2+ персоны с тем же ФИО — Merge профилей в панели */
+  mergeSuggestions: NagradionMergeSuggestion[];
 }
 
 /** Блокирующая ошибка импорта (→ HTTP 422 с собранным отчётом) */
 export class NagradionApplyError extends Error {}
+
+/** Матч завершён: панель предлагает «вернуть в работу и повторить импорт» */
+export class NagradionReopenRequiredError extends NagradionApplyError {}
 
 /** Сигнал отката dryRun: транзакция не коммитится, отчёт уже собран */
 class DryRunRollback {
@@ -67,7 +93,19 @@ class DryRunRollback {
   }
 }
 
-type Resolved = { personId: string } | { ambiguous: true } | { skipped: string };
+type Resolved =
+  | { personId: string }
+  | { ambiguous: NagradionMergeCandidate[] }
+  | { skipped: string };
+
+/** Уникальное нарушение ключа (P2002) — превращаем в понятное сообщение */
+const isP2002 = (e: unknown): e is Prisma.PrismaClientKnownRequestError =>
+  e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
+
+const p2002Message = (e: Prisma.PrismaClientKnownRequestError): string => {
+  const target = Array.isArray(e.meta?.target) ? (e.meta!.target as string[]).join(", ") : String(e.meta?.target ?? "?");
+  return `запись с таким уникальным значением уже существует (${target})`;
+};
 
 /** Счёт по событиям — логика engine/lifecycle.computeScore */
 function scoreFromEvents(protocol: NagradionProtocol): { home: number; away: number } {
@@ -94,6 +132,7 @@ export async function applyNagradionProtocol(
     createMissingPersons: true,
     createRegistrations: true,
     autoComplete: true,
+    reopen: false,
     ...opts,
   };
   const r: NagradionApplyResult = {
@@ -103,11 +142,51 @@ export async function applyNagradionProtocol(
     actions: [],
     warnings: [...protocol.warnings],
     computedScore: null,
+    mergeSuggestions: [],
   };
   const warn = (code: string, message: string) => {
     if (!r.warnings.some((w) => w.code === code && w.message === message)) r.warnings.push({ code, message });
   };
+  const suggestMerge = (who: string, candidates: NagradionMergeCandidate[]) => {
+    if (!candidates.length) return;
+    if (!r.mergeSuggestions.some((s) => s.who === who)) r.mergeSuggestions.push({ who, candidates });
+  };
 
+  // reopen: транзакция может потребовать вернуть матч в работу (сброс +
+  // откат дисциплины — resetMatch ведёт СВОЮ транзакцию). Поэтому первый
+  // проход бросает ReopenRequired, мы сбрасываем матч и повторяем ЦЕЛИКОМ.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await runApply(protocol, ctx, o, dryRun, r, warn, suggestMerge);
+    } catch (e) {
+      if (e instanceof ReopenRequired && attempt === 0 && !dryRun) {
+        r.actions.length = 0; // первый проход откатился — его план недействителен
+        // сброс завершённого матча (откат дисциплины + статус SCHEDULED)
+        await resetMatch(e.matchId, ctx.user);
+        r.actions.push({ kind: "match", name: e.matchId, status: "updated", message: "возвращён в работу (дисциплина откатывается)" });
+        continue; // повтор: матч уже SCHEDULED → путь update
+      }
+      throw e;
+    }
+  }
+}
+
+/** Внутренний сигнал: матч завершён, нужен resetMatch снаружи транзакции */
+class ReopenRequired extends Error {
+  constructor(public matchId: string) {
+    super("reopen required");
+  }
+}
+
+async function runApply(
+  protocol: NagradionProtocol,
+  ctx: { user: SessionUser; seasonId: string | "friendly" },
+  o: Required<NagradionApplyOptions>,
+  dryRun: boolean,
+  r: NagradionApplyResult,
+  warn: (code: string, message: string) => void,
+  suggestMerge: (who: string, candidates: NagradionMergeCandidate[]) => void
+): Promise<NagradionApplyResult> {
   let pendingFinish = false;
   try {
     await db.$transaction(
@@ -215,8 +294,11 @@ export async function applyNagradionProtocol(
         const existing = samePair[0];
         if (existing) {
           if (existing.status === "COMPLETED" || existing.status === "WALKOVER") {
-            throw new NagradionApplyError(
-              `Матч «${protocol.teams.home.name} — ${protocol.teams.away.name}» уже завершён (${existing.status}) — верните его в работу и повторите импорт`
+            // v1.0.64: вернуть в работу может сам импорт (опция reopen) —
+            // сброс и откат дисциплины делает resetMatch снаружи транзакции
+            if (o.reopen && !dryRun) throw new ReopenRequired(existing.id);
+            throw new NagradionReopenRequiredError(
+              `Матч «${protocol.teams.home.name} — ${protocol.teams.away.name}» уже завершён (${existing.status}) — нажмите «Вернуть матч в работу и повторить импорт»: протокол перезапишется, дисциплина пересчитается`
             );
           }
           mode = "update";
@@ -294,7 +376,25 @@ export async function applyNagradionProtocol(
           }
           let res: Resolved;
           if (candidates.length > 1) {
-            res = { ambiguous: true };
+            // v1.0.64: тёзки — не «просто предупреждение»: отдаём кандидатов
+            // в отчёт (панель показывает сравнение бок-о-бок + Merge)
+            const briefs: NagradionMergeCandidate[] = [];
+            for (const p of candidates.slice(0, 5)) {
+              const regs = await tx.registration.findMany({
+                where: { personId: p.id },
+                include: { team: { select: { name: true } } },
+                orderBy: { startDate: "desc" },
+                take: 3,
+              });
+              briefs.push({
+                id: p.id,
+                name: `${p.lastName} ${p.firstName} ${p.middleName ?? ""}`.trim(),
+                teams: regs.map((x) => x.team.name),
+                roles: p.roles,
+              });
+            }
+            suggestMerge(fullName, briefs);
+            res = { ambiguous: briefs };
           } else if (candidates.length === 1) {
             const p = candidates[0];
             // судья без роли REFEREE — дописываем роль (иначе не назначить в матч)
@@ -311,18 +411,23 @@ export async function applyNagradionProtocol(
           } else if (!o.createMissingPersons) {
             res = { skipped: `«${fullName}» нет в базе — создание отключено` };
           } else {
-            const created = await tx.person.create({
-              data: {
-                lastName,
-                firstName,
-                middleName,
-                roles: kind === "referee" ? ["REFEREE"] : kind === "staff" && extra?.roleCode ? [extra.roleCode] : ["PLAYER"],
-                isReferee: kind === "referee",
-                ...(kind === "player" && extra?.goalkeeper ? { position: "GK" } : {}),
-              },
-            });
-            r.actions.push({ kind: "person", name: fullName, status: "created", message: kind === "player" ? "игрок" : kind === "referee" ? "судья" : "штаб" });
-            res = { personId: created.id };
+            try {
+              const created = await tx.person.create({
+                data: {
+                  lastName,
+                  firstName,
+                  middleName,
+                  roles: kind === "referee" ? ["REFEREE"] : kind === "staff" && extra?.roleCode ? [extra.roleCode] : ["PLAYER"],
+                  isReferee: kind === "referee",
+                  ...(kind === "player" && extra?.goalkeeper ? { position: "GK" } : {}),
+                },
+              });
+              r.actions.push({ kind: "person", name: fullName, status: "created", message: kind === "player" ? "игрок" : kind === "referee" ? "судья" : "штаб" });
+              res = { personId: created.id };
+            } catch (e) {
+              if (isP2002(e)) res = { skipped: `«${fullName}»: ${p2002Message(e)}` };
+              else throw e;
+            }
           }
           personCache.set(key, res);
           return res;
@@ -332,10 +437,14 @@ export async function applyNagradionProtocol(
         // ---------- 6. Составы + штаб ----------
         const teamIds = { home: homeTeamId, away: awayTeamId };
         const resolvedPlayersByTeam: Record<"home" | "away", { personId: string; player: (typeof protocol.teams.home.players)[number] }[]> = { home: [], away: [] };
+        // v1.0.64: seen — на ВЕСЬ матч, не на команду: одна персона не может
+        // числиться в двух составах одного матча (LineupEntry @@unique([matchId,
+        // personId]) — раньше это роняло импорт «уникальное значение уже существует»,
+        // например сквозной игрок, попавший в оба протокола на источнике)
+        const seen = new Set<string>();
         for (const side of ["home", "away"] as const) {
           const team = protocol.teams[side];
           const teamId = teamIds[side];
-          const seen = new Set<string>();
           const entries: Prisma.LineupEntryCreateManyInput[] = [];
           const numbers = new Map<number, string>();
           let starters = 0;
@@ -345,14 +454,17 @@ export async function applyNagradionProtocol(
             if (!personId) {
               const why =
                 "ambiguous" in res
-                  ? `«${p.name}» — несколько тёзок в базе, сопоставьте вручную (Merge)`
+                  ? `«${p.name}» — несколько тёзок в базе, объедините профили (Merge) и повторите`
                   : "skipped" in res
                     ? res.skipped
                     : "не сопоставлен";
               warn("PERSON_NOT_MAPPED", `${team.name}: ${why}`);
               continue;
             }
-            if (seen.has(personId)) continue;
+            if (seen.has(personId)) {
+              warn("CROSS_TEAM_DUPLICATE", `${team.name}: ${p.name} уже записан в этот матч другой строкой — дубль пропущен`);
+              continue;
+            }
             seen.add(personId);
             let number: number | null = p.number ?? null;
             if (number !== null) {
@@ -364,19 +476,41 @@ export async function applyNagradionProtocol(
               }
             }
             if (p.bench === 0) starters++;
-            entries.push({ matchId, teamId, personId, isStarter: p.bench === 0, isCaptain: p.captain, number });
+            entries.push({
+              matchId,
+              teamId,
+              personId,
+              isStarter: p.bench === 0,
+              isCaptain: p.captain,
+              number,
+              // v1.0.64: сквозная заявка (на Наградионе «ф») — международная
+              // метка «*» со сноской: «Из заявки {команда} · {турнир}»
+              crossFromLabel: p.crossRegistration
+                ? `Из заявки ${p.crossRegistration.sourceTeam} · ${p.crossRegistration.sourceTournament}`
+                : null,
+            });
             resolvedPlayersByTeam[side].push({ personId, player: p });
           }
           for (const off of team.officials) {
-            const roleCode = NAGRADION_STAFF_ROLE_MAP[off.role.trim().toLowerCase()];
+            // v1.0.64: роль выбрал администратор в превью (roleCode) или
+            // автомаппинг по названию; "" — осознанный пропуск (клубные
+            // должности — «Президент» и т.п. — в матчевом протоколе нет)
+            const roleCode =
+              off.roleCode !== undefined
+                ? off.roleCode || null
+                : (NAGRADION_STAFF_ROLE_MAP[off.role.trim().toLowerCase()] ?? null);
             if (!roleCode) {
-              warn("STAFF_ROLE_UNKNOWN", `${team.name}: должность «${off.role}» (${off.fullName}) не поддерживается — пропущена`);
+              if (off.roleCode === undefined) {
+                warn("STAFF_ROLE_UNKNOWN", `${team.name}: должность «${off.role}» (${off.fullName}) не поддерживается — пропущена`);
+              } else {
+                r.actions.push({ kind: "lineup", name: `${team.name} · ${off.role}`, status: "skipped", message: `${off.fullName} — должность исключена в превью` });
+              }
               continue;
             }
             const res = await resolvePerson(`${side}:staff:${off.fullName}`, off.fullName, "staff", { roleCode });
             const personId = pid(res);
             if (!personId) {
-              warn("PERSON_NOT_MAPPED", `${team.name}: штатская должность «${off.role}» — ${off.fullName} не сопоставлен`);
+              warn("PERSON_NOT_MAPPED", `${team.name}: должность «${off.role}» — ${off.fullName} не сопоставлен${"ambiguous" in res ? " (тёзки — Merge)" : ""}`);
               continue;
             }
             if (seen.has(personId)) continue; // играющий сотрудник уже в составе
@@ -395,32 +529,39 @@ export async function applyNagradionProtocol(
           if (!isFriendly && o.createRegistrations) {
             let createdRegs = 0;
             const kickoffForReg = kickoff ?? seasonStart ?? new Date();
-            for (const { personId, player } of resolvedPlayersByTeam[side]) {
-              const roleCode = "PLAYER";
+            const ensureRegistration = async (personId: string, roleCode: string, number: number | null) => {
               const has = await tx.registration.findFirst({
                 where: { personId, teamId, seasonId: ctx.seasonId, OR: [{ endDate: null }, { endDate: { gte: kickoffForReg } }] },
               });
-              if (has) continue;
-              await tx.registration.create({
-                data: { personId, teamId, seasonId: ctx.seasonId, startDate: kickoffForReg, role: roleCode, status: "ACTIVE", number: player.number ?? null },
-              });
-              createdRegs++;
+              if (has) return false;
+              try {
+                await tx.registration.create({
+                  data: { personId, teamId, seasonId: ctx.seasonId, startDate: kickoffForReg, role: roleCode, status: "ACTIVE", number },
+                });
+                return true;
+              } catch (e) {
+                if (isP2002(e)) {
+                  // гонка/параллельный импорт: активная заявка уже создана
+                  warn("REGISTRATION_EXISTS", `${team.name}: заявка на ${roleCode} уже существует — пропущена`);
+                  return false;
+                }
+                throw e;
+              }
+            };
+            for (const { personId, player } of resolvedPlayersByTeam[side]) {
+              if (await ensureRegistration(personId, "PLAYER", player.number ?? null)) createdRegs++;
             }
             // штаб из вкладки «Составы» — заявки с ролью должности
             for (const off of team.officials) {
-              const roleCode = NAGRADION_STAFF_ROLE_MAP[off.role.trim().toLowerCase()];
+              const roleCode =
+                off.roleCode !== undefined
+                  ? off.roleCode || null
+                  : (NAGRADION_STAFF_ROLE_MAP[off.role.trim().toLowerCase()] ?? null);
               if (!roleCode || !REGISTRATION_ROLE_CODES.includes(roleCode)) continue;
               const res = await resolvePerson(`${side}:staff:${off.fullName}`, off.fullName, "staff", { roleCode });
               const personId = pid(res);
               if (!personId) continue;
-              const has = await tx.registration.findFirst({
-                where: { personId, teamId, seasonId: ctx.seasonId, OR: [{ endDate: null }, { endDate: { gte: kickoffForReg } }] },
-              });
-              if (has) continue;
-              await tx.registration.create({
-                data: { personId, teamId, seasonId: ctx.seasonId, startDate: kickoffForReg, role: roleCode, status: "ACTIVE" },
-              });
-              createdRegs++;
+              if (await ensureRegistration(personId, roleCode, null)) createdRegs++;
             }
             if (createdRegs > 0) {
               r.actions.push({ kind: "registration", name: team.name, status: "created", message: `${createdRegs} активных заявок` });
@@ -482,19 +623,34 @@ export async function applyNagradionProtocol(
         // ---------- 9. Судейская бригада ----------
         let mainRefereeId: string | null = null;
         for (const ref of protocol.referees) {
-          const roleCode = NAGRADION_REFEREE_ROLE_MAP[ref.role.trim().toLowerCase()];
+          const roleCode =
+            ref.roleCode !== undefined
+              ? ref.roleCode || null
+              : (NAGRADION_REFEREE_ROLE_MAP[ref.role.trim().toLowerCase()] ?? null);
           if (!roleCode) {
-            warn("REFEREE_ROLE_UNKNOWN", `Должность «${ref.role}» (${ref.fullName}) не поддерживается — пропущена`);
+            if (ref.roleCode === undefined) {
+              warn("REFEREE_ROLE_UNKNOWN", `Должность «${ref.role}» (${ref.fullName}) не поддерживается — пропущена`);
+            } else {
+              r.actions.push({ kind: "official", name: `${ref.role}`, status: "skipped", message: `${ref.fullName} — исключён(а) в превью` });
+            }
             continue;
           }
           const res = await resolvePerson(`referee:${ref.fullName}`, ref.fullName, "referee", { birthDate: ref.birthDate });
           const personId = pid(res);
           if (!personId) {
-            warn("REFEREE_NOT_MAPPED", `«${ref.fullName}» (${ref.role}) — несколько тёзок, назначьте вручную`);
+            warn("REFEREE_NOT_MAPPED", `«${ref.fullName}» (${ref.role}) — несколько тёзок, назначьте вручную или объедините (Merge)`);
             continue;
           }
-          await tx.matchOfficial.create({ data: { matchId, personId, role: roleCode } });
-          r.actions.push({ kind: "official", name: ref.fullName, status: "created", message: ref.role });
+          try {
+            await tx.matchOfficial.create({ data: { matchId, personId, role: roleCode } });
+            r.actions.push({ kind: "official", name: ref.fullName, status: "created", message: ref.role });
+          } catch (e) {
+            if (isP2002(e)) {
+              warn("OFFICIAL_EXISTS", `«${ref.fullName}» (${ref.role}) уже записан в этот матч с той же ролью — пропущена`);
+              continue;
+            }
+            throw e;
+          }
           if (roleCode === "REFEREE") mainRefereeId = personId;
         }
         if (mainRefereeId) await tx.match.update({ where: { id: matchId }, data: { refereeId: mainRefereeId } });
@@ -515,9 +671,22 @@ export async function applyNagradionProtocol(
       e.result.ok = true;
       return e.result;
     }
+    if (e instanceof NagradionReopenRequiredError) {
+      // панель показывает кнопку «Вернуть матч в работу и повторить импорт»
+      r.ok = false;
+      r.warnings.push({ code: "REOPEN_REQUIRED", message: e.message });
+      return r;
+    }
     if (e instanceof NagradionApplyError) {
       r.ok = false;
       r.warnings.push({ code: "BLOCKED", message: e.message });
+      return r;
+    }
+    // P2002 (уникальный ключ) больше не отдаётся наружу сырой 500-й:
+    // превращаем в понятный блокирующий отчёт с названием ключа
+    if (isP2002(e)) {
+      r.ok = false;
+      r.warnings.push({ code: "BLOCKED", message: `Дубликат записи: ${p2002Message(e)} — проверьте протокол и повторите импорт` });
       return r;
     }
     throw e;

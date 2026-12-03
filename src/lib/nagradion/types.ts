@@ -27,6 +27,12 @@ export interface NagradionPlayer extends NagradionPersonRef {
   bench: 0 | 1;
   /** События из блока «Составы»: goals / substitutionOut / … (минута «78′») */
   lineupEvents: { type: string; minute: string }[];
+  /**
+   * Сквозная заявка: игрок играет за эту команду, но заявлен за ДРУГУЮ
+   * (на Наградионе помечается буквой «ф», labels[].tooltip = «Из заявки
+   * X, Y»). В_SCORESBOX отображается международной меткой «*» со сноской.
+   */
+  crossRegistration?: { sourceTeam: string; sourceTournament: string } | null;
 }
 
 /** Представитель штаба команды на матч (тренер, администратор, врач…) */
@@ -35,6 +41,13 @@ export interface NagradionTeamOfficial {
   fullName: string;
   /** «Главный тренер», «Администратор команды», «Президент»… */
   role: string;
+  /**
+   * Выбор администратора в редактируемом превью (v1.0.64): код роли из
+   * STAFF_ROLE_CODES либо "" — осознанный пропуск («Президент» — клубная
+   * должность, в матчевом протоколе её нет). Отсутствует — автомаппинг
+   * по названию должности (NAGRADION_STAFF_ROLE_MAP).
+   */
+  roleCode?: string;
 }
 
 export interface NagradionTeamBlock {
@@ -79,6 +92,8 @@ export interface NagradionReferee {
   age?: number | null;
   /** Дата рождения (для точного сопоставления тёзок) */
   birthDate?: string | null;
+  /** Выбор администратора в превью: код MatchOfficial.role либо "" — пропуск */
+  roleCode?: string;
 }
 
 /** Итог разбора страницы матча: всё, что нужно для импорта протокола */
@@ -147,3 +162,32 @@ export const NAGRADION_REFEREE_ROLE_MAP: Record<string, string> = {
   инспектор: "INSPECTOR",
   делегат: "DELEGATE",
 };
+
+/** Коды ролей судейской бригады (для валидации и списков в превью) */
+export const NAGRADION_REFEREE_ROLE_CODES = [
+  "REFEREE",
+  "ASSISTANT_REFEREE",
+  "FOURTH_OFFICIAL",
+  "INSPECTOR",
+  "DELEGATE",
+] as const;
+
+/**
+ * Кандидат на Merge профилей: тёзка, из-за которого строка протокола не
+ * сопоставилась однозначно (2+ персоны с тем же ФИО в базе).
+ */
+export interface NagradionMergeCandidate {
+  id: string;
+  name: string;
+  /** команды по актуальным заявкам (до 3 последних) */
+  teams: string[];
+  /** роли в базе: PLAYER / REFEREE / … */
+  roles: string[];
+}
+
+/** Группа тёзок для сравнения в результатах импорта (v1.0.64) */
+export interface NagradionMergeSuggestion {
+  /** ФИО из протокола, которое не сопоставилось однозначно */
+  who: string;
+  candidates: NagradionMergeCandidate[];
+}

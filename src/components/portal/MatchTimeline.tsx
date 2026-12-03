@@ -77,6 +77,20 @@ type RenderRow =
   | { kind: "marker"; label: string; score: string | null };
 
 const GOAL_TYPES = new Set(["GOAL", "PENALTY", "OWN_GOAL"]);
+/** Карточки (v1.0.64, Наградион): если игрок на момент карточки уже ушёл
+ *  (замена раньше), рядом с именем — пометка «(Не на поле)» приглушённым
+ *  шрифтом, как у ассиста */
+const CARD_TYPES = new Set(["YELLOW_CARD", "RED_CARD"]);
+
+/** Минута ухода с поля по игроку: SUBSTITUTION (assist — ушедший) + легаси SUB_OUT */
+function subbedOutMinutes(events: TimelineEventDTO[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const e of events) {
+    if (e.type === "SUBSTITUTION" && e.assist) out.set(e.assist.id, effMinute(e));
+    else if (e.type === "SUB_OUT") out.set(e.person.id, effMinute(e));
+  }
+  return out;
+}
 
 /** Эффективная минута с учётом добавленного времени (45+3 → 48 для сортировки) */
 function effMinute(e: TimelineEventDTO): number {
@@ -196,6 +210,7 @@ export default function MatchTimeline({
   // «1-й тайм / Перерыв 0:0 / 2-й тайм / Завершён» (пустой протокол ≠ сыгранный тайм).
   if (events.length === 0 && status !== "COMPLETED") return null;
   const rows = buildRows(events, homeTeamId, status, homeScore, awayScore);
+  const subOutAt = subbedOutMinutes(events);
 
   // ---------- Темы ----------
   const t = {
@@ -328,6 +343,15 @@ export default function MatchTimeline({
         const iconNode = <span className="flex shrink-0 items-center">{<EventIcon type={e.type} />}</span>;
 
         const nameNode = <Person p={e.person} className={cn("text-[12px] min-[480px]:text-[13px]", isGoal ? "font-semibold" : "font-medium", t.name)} />;
+        // v1.0.64 (Наградион): карточка после собственной замены — игрок уже
+        // не на поле; пометка приглушённым шрифтом, как у ассиста
+        const offPitch =
+          CARD_TYPES.has(e.type) && (subOutAt.get(e.person.id) ?? Infinity) <= effMinute(e);
+        const offPitchNode = offPitch ? (
+          <span className={cn("shrink-0 text-[11px]", t.assist)} title="Игрок уже заменён (не на поле)">
+            (Не на поле)
+          </span>
+        ) : null;
         // v1.0.44 (эталон futbol24): ассист — отдельное приглушённое имя
         // РЯДОМ с автором (S. Gudelj + A. Terzić), НЕ в скобках
         const assistNode = e.assist ? (
@@ -357,6 +381,7 @@ export default function MatchTimeline({
             {row.isHome ? (
               <span className="col-start-2 row-start-1 flex min-w-0 items-center gap-x-1.5">
                 {nameNode}
+                {offPitchNode}
                 {assistNode}
                 {iconNode}
                 {scoreInline}
@@ -370,6 +395,7 @@ export default function MatchTimeline({
                 {scoreInline}
                 {iconNode}
                 {nameNode}
+                {offPitchNode}
                 {assistNode}
               </span>
             )}

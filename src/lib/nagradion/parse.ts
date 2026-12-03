@@ -100,6 +100,27 @@ function personFromDict(d: Dict): { name: string; number?: number | null; captai
   };
 }
 
+/**
+ * Сквозная заявка: labels[].tooltip = «Из заявки ФК Чебоксары, ПЕНАЛЬТИ.РФ -
+ * Первенство ЧР» — игрок заявлен за ДРУГУЮ команду (на Наградионе это метка
+ * «ф»). В SCORESBOX отображаем международной меткой «*» со сноской.
+ */
+function crossRegistrationFromDict(pRaw: Dict): NagradionPlayer["crossRegistration"] {
+  for (const lRaw of arr(pRaw.labels)) {
+    if (!isDict(lRaw)) continue;
+    const tooltip = str(lRaw.tooltip);
+    if (!tooltip?.startsWith("Из заявки")) continue;
+    const rest = tooltip.replace(/^Из заявки\s*/, "");
+    const comma = rest.indexOf(",");
+    if (comma <= 0) continue;
+    return {
+      sourceTeam: rest.slice(0, comma).trim(),
+      sourceTournament: rest.slice(comma + 1).trim(),
+    };
+  }
+  return null;
+}
+
 function teamBlockFromDict(d: Dict, side: "home" | "away"): NagradionTeamBlock | null {
   const t = isDict(d[side]) ? (d[side] as Dict) : null;
   if (!t) return null;
@@ -122,6 +143,7 @@ function teamBlockFromDict(d: Dict, side: "home" | "away"): NagradionTeamBlock |
         captain: pRaw.captain === true,
         goalkeeper: pRaw.goalkeeper === true,
         bench: pRaw.bench === 1 || str(block.type) === "dropdown" ? 1 : 0,
+        crossRegistration: crossRegistrationFromDict(pRaw),
         lineupEvents: arr(pRaw.events)
           .filter(isDict)
           .map((e) => ({ type: str(e.type) ?? "", minute: str(e.minute) ?? "" })),
