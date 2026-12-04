@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ArrowLeft, Flag, Info } from "lucide-react";
+import { ArrowLeft, Flag, Info, MapPin, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiPost, fmtDate, useFetch } from "./hooks";
 import type { SessionUserDTO } from "./types";
@@ -29,6 +29,7 @@ import ProtocolEventsTab from "./ProtocolEventsTab";
 import ProtocolOfficialsTab from "./ProtocolOfficialsTab";
 import ProtocolFileTab from "./ProtocolFileTab";
 import ProtocolFinishTab from "./ProtocolFinishTab";
+import { MatchFormDialog, type MatchFormInput } from "./MatchFormDialog";
 import { STATUS_SAFE, WO_LABEL, isProtocolLocked } from "./protocol-shared";
 
 interface Props {
@@ -40,10 +41,17 @@ interface Props {
 
 type TabId = "lineup" | "events" | "officials" | "file" | "finish";
 
+// МСК-конвертация для datetime-local (как в списке «Матчи»)
+const toLocalInput = (iso: string) => new Date(new Date(iso).getTime() + 3 * 3600 * 1000).toISOString().slice(0, 16);
+
 export default function ProtocolEditor({ matchId, user, onBack, bump }: Props) {
   const [version, setVersion] = useState(0);
   const { data } = useFetch<ProtocolData>(`/api/admin/matches/${matchId}`, version);
   const [tab, setTab] = useState<TabId>("lineup");
+  // v1.0.66 · «Изменить матч» прямо из протокола: данные матча (дата/
+  // стадион/тур/судья/бригада) правятся без выхода к списку. Снимок
+  // делается один раз при открытии — черновик формы живёт до закрытия.
+  const [editInput, setEditInput] = useState<MatchFormInput | null>(null);
 
   const reload = useCallback(() => {
     setVersion((v) => v + 1);
@@ -67,6 +75,24 @@ export default function ProtocolEditor({ matchId, user, onBack, bump }: Props) {
   const m = data.match;
   const isLocked = isProtocolLocked(m.status);
   const brigadeCount = (m.referee ? 1 : 0) + data.officials.filter((o) => !(o.role === "REFEREE" && o.person.id === m.referee?.id)).length;
+  const openEdit = () => setEditInput({
+    id: m.id,
+    seasonId: m.season?.id ?? "",
+    isFriendly: m.isFriendly,
+    homeTeamId: m.homeTeam.id,
+    awayTeamId: m.awayTeam.id,
+    kickoff: toLocalInput(m.kickoff),
+    stadiumId: m.stadium?.id ?? "",
+    refereeId: m.referee?.id ?? "",
+    round: m.round ? String(m.round) : "",
+    note: m.note ?? "",
+    status: m.status === "POSTPONED" ? "POSTPONED" : "SCHEDULED",
+    isFinished: m.status === "COMPLETED" || m.status === "WALKOVER" || m.status === "LIVE",
+    isImportant: m.isImportant,
+    officials: data.officials.filter((o) => o.role !== "REFEREE").map((o) => ({ role: o.role, personId: o.person.id })),
+    eventsCount: data.events.length,
+    lineupsCount: data.lineup.length,
+  });
 
   return (
     <div className="space-y-4">
@@ -80,6 +106,11 @@ export default function ProtocolEditor({ matchId, user, onBack, bump }: Props) {
           m.round && <Badge variant="secondary">{m.round}-й тур</Badge>
         )}
         <span className="text-xs text-zinc-400">{fmtDate(m.kickoff)} · {m.league.name}</span>
+        {user.role !== "REFEREE" && (
+          <Button variant="outline" size="sm" className="ml-auto" onClick={openEdit} title="Дата, стадион, тур, судья, бригада, примечание">
+            <Pencil className="mr-1 h-4 w-4" /> Изменить матч
+          </Button>
+        )}
       </div>
 
       {/* Подсказка: что такое протокол и когда он появляется */}
@@ -107,8 +138,19 @@ export default function ProtocolEditor({ matchId, user, onBack, bump }: Props) {
             <p className="flex-1 font-semibold">{m.awayTeam.name}</p>
           </div>
 
-          {/* Главный судья + счётчик бригады */}
+          {/* Стадион + главный судья + счётчик бригады */}
           <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+            {m.stadium ? (
+              <Badge variant="outline" className="border-zinc-300 font-normal text-zinc-600">
+                <MapPin className="mr-1 h-3 w-3" /> {m.stadium.name}
+              </Badge>
+            ) : (
+              user.role !== "REFEREE" && (
+                <button onClick={openEdit} className="text-xs font-semibold text-zinc-500 hover:text-emerald-700">
+                  + указать стадион
+                </button>
+              )
+            )}
             <Flag className="h-4 w-4 text-zinc-500" />
             {m.referee ? (
               <>
@@ -210,6 +252,9 @@ export default function ProtocolEditor({ matchId, user, onBack, bump }: Props) {
       <div className="space-y-4" hidden={tab !== "finish"}>
         <ProtocolFinishTab matchId={matchId} data={data} userRole={user.role} onReload={reload} />
       </div>
+
+      {/* ---------- v1.0.66 · данные матча без выхода из протокола ---------- */}
+      <MatchFormDialog input={editInput} onClose={() => setEditInput(null)} onSaved={() => { setEditInput(null); reload(); }} />
     </div>
   );
 }

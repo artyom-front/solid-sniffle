@@ -150,8 +150,8 @@ export function TournamentsPanel({ bump, onReload, version = 0, onNavigate }: Cr
             {l.isPinned && <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">Топ-лига · приоритет {l.priority}</Badge>}
             <span className="hidden text-xs text-zinc-400 sm:inline">{l.yellowCardLimit} ЖК → бан · КК → {l.redCardBanMatches} · WO {l.walkoverScore}:0</span>
             <div className="ml-auto flex items-center gap-1">
-              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-zinc-400 hover:text-emerald-600" onClick={() => setLeagueForm({ id: l.id, name: l.name, shortName: l.shortName ?? "", format: l.format, isPinned: l.isPinned, priority: l.priority, yellowCardLimit: l.yellowCardLimit, yellowCardBanMatches: l.yellowCardBanMatches, redCardBanMatches: l.redCardBanMatches, walkoverScore: l.walkoverScore, transferWindowEnd: l.transferWindowEnd?.slice(0, 10) ?? "" })} aria-label="Редактировать">
-                <Pencil className="h-3.5 w-3.5" />
+              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-zinc-500 hover:text-emerald-700" onClick={() => setLeagueForm({ id: l.id, name: l.name, shortName: l.shortName ?? "", format: l.format, isPinned: l.isPinned, priority: l.priority, yellowCardLimit: l.yellowCardLimit, yellowCardBanMatches: l.yellowCardBanMatches, redCardBanMatches: l.redCardBanMatches, walkoverScore: l.walkoverScore, transferWindowEnd: l.transferWindowEnd?.slice(0, 10) ?? "" })}>
+                <Pencil className="mr-1 h-3.5 w-3.5" /> Изменить
               </Button>
               <DeleteBtn onClick={async () => {
                 const res = await apiPost(`/api/admin/leagues/${l.id}`, null, "DELETE");
@@ -177,8 +177,8 @@ export function TournamentsPanel({ bump, onReload, version = 0, onNavigate }: Cr
                   <span className="text-xs text-zinc-400">старт {fmtShortDate(s.startDate)}</span>
                   {s.isCurrent && <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">текущий</Badge>}
                   <div className="ml-auto flex items-center gap-1">
-                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-zinc-400 hover:text-emerald-600" onClick={() => setSeasonForm({ id: s.id, leagueId: l.id, name: s.name, startDate: s.startDate.slice(0, 10), endDate: "", isCurrent: s.isCurrent })} aria-label="Редактировать сезон">
-                      <Pencil className="h-3.5 w-3.5" />
+                    <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-zinc-500 hover:text-emerald-700" onClick={() => setSeasonForm({ id: s.id, leagueId: l.id, name: s.name, startDate: s.startDate.slice(0, 10), endDate: "", isCurrent: s.isCurrent })}>
+                      <Pencil className="mr-1 h-3.5 w-3.5" /> Изменить
                     </Button>
                     <DeleteBtn onClick={async () => {
                       const res = await apiPost(`/api/admin/seasons/${s.id}`, null, "DELETE");
@@ -381,8 +381,8 @@ export function ClubsTeamsPanel({ bump, onReload, version = 0, onOpenTeam, userR
                 {t.club ? <Badge variant="outline" className="text-zinc-500">{t.club.name}</Badge> : <Badge variant="outline" className="border-zinc-200 text-zinc-300">без клуба</Badge>}
                 {t.city && <span className="text-xs text-zinc-400">{t.city}</span>}
                 <span className="ml-auto text-xs text-zinc-400">{t.matchesCount} матчей · {t.registrationsCount} заявок</span>
-                <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-zinc-400 opacity-0 transition-opacity group-hover:opacity-100 hover:text-emerald-600" onClick={() => setTeamForm({ id: t.id, name: t.name, clubId: t.club?.id ?? "", city: t.city ?? "", logoUrl: t.logoUrl ?? "" })} aria-label="Быстрое редактирование">
-                  <Pencil className="h-3.5 w-3.5" />
+                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-zinc-500 hover:text-emerald-700" onClick={() => setTeamForm({ id: t.id, name: t.name, clubId: t.club?.id ?? "", city: t.city ?? "", logoUrl: t.logoUrl ?? "" })}>
+                  <Pencil className="mr-1 h-3.5 w-3.5" /> Изменить
                 </Button>
                 {canDelete ? (
                   <SmartDelete
@@ -413,8 +413,8 @@ export function ClubsTeamsPanel({ bump, onReload, version = 0, onOpenTeam, userR
               <span className="font-semibold text-zinc-800">{c.name}</span>
               {c.city && <span className="text-xs text-zinc-400">{c.city}</span>}
               <span className="ml-auto text-xs text-zinc-400">{c.teamsCount} команд</span>
-              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-zinc-400 hover:text-emerald-600" onClick={() => setClubForm({ id: c.id, name: c.name, city: c.city ?? "", description: c.description ?? "", logoUrl: c.logoUrl ?? "" })} aria-label="Редактировать">
-                <Pencil className="h-3.5 w-3.5" />
+              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-zinc-500 hover:text-emerald-700" onClick={() => setClubForm({ id: c.id, name: c.name, city: c.city ?? "", description: c.description ?? "", logoUrl: c.logoUrl ?? "" })}>
+                <Pencil className="mr-1 h-3.5 w-3.5" /> Изменить
               </Button>
               <DeleteBtn onClick={async () => {
                 const res = await apiPost(`/api/admin/clubs/${c.id}`, null, "DELETE");

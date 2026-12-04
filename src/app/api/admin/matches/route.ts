@@ -56,8 +56,10 @@ export async function GET(req: Request) {
         homeTeam: true,
         awayTeam: true,
         referee: true,
+        stadium: { select: { id: true, name: true, city: true } },
         stage: { include: { season: { include: { league: true } } } },
         officials: { include: { person: true } },
+        _count: { select: { events: true, lineups: true } },
       },
       orderBy: [{ round: "asc" }, { kickoff: "asc" }],
     });
@@ -75,12 +77,19 @@ export async function GET(req: Request) {
         isImportant: m.isImportant,
         homeTeam: { id: m.homeTeam.id, name: m.homeTeam.name },
         awayTeam: { id: m.awayTeam.id, name: m.awayTeam.name },
+        // v1.0.66: стадион в списке — раньше форма редактирования всегда
+        // показывала «не указан» и на сохранении ЗАТИРАЛА реальный стадион
+        stadium: m.stadium ? { id: m.stadium.id, name: m.stadium.name, city: m.stadium.city } : null,
+        note: m.note,
         referee: m.referee ? { id: m.referee.id, name: `${m.referee.lastName} ${m.referee.firstName}` } : null,
         officials: m.officials.map((o) => ({
           id: o.id, role: o.role,
           person: { id: o.person.id, name: `${o.person.lastName} ${o.person.firstName}` },
         })),
-        eventsCount: 0,
+        // v1.0.66: реальные счётчики (раньше был захардкожен 0) — форма
+        // блокирует смену команд, когда у матча уже есть протокол
+        eventsCount: m._count.events,
+        lineupsCount: m._count.lineups,
       })),
     });
   } catch (e) {

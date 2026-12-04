@@ -343,21 +343,49 @@ async function runApply(
         }
 
         // ---------- 2. Стадион ----------
+        // v1.0.66 (feedback66): стадион ищется по вариантам регистра (на
+        // коллации C insensitive-поиск кириллицы не работает) и УЧИТЫВАЕТ
+        // ГОРОД: «Олимпийский» (Чебоксары) ≠ «Олимпийский»
+        // (Новочебоксарск) — одноимённый стадион в другом городе больше
+        // не подменяет настоящий (инцидент: матч получил арену из сида).
+        // Пустой город у найденного стадиона дописывается из протокола.
         let stadiumId: string | null = null;
         if (protocol.stadium.name) {
+          const cityNorm = (s?: string | null) =>
+            (s ?? "").trim().toLowerCase().replace(/^г\.\s*/, "").replace(/\s+/g, " ");
+          const protoCity = cityNorm(protocol.stadium.city);
           const found = await tx.stadium.findMany({
-            where: { name: { equals: protocol.stadium.name, mode: "insensitive" } },
+            where: { OR: caseVariants(protocol.stadium.name).map((v) => ({ name: v })) },
           });
-          const sameCity = found.find(
-            (s) => protocol.stadium.city && s.city?.toLowerCase() === protocol.stadium.city!.toLowerCase()
-          );
+          const sameCity = protoCity ? found.find((s) => cityNorm(s.city) === protoCity) : undefined;
+          const noCity = protoCity ? found.find((s) => !s.city || !s.city.trim()) : undefined;
           if (sameCity) {
             stadiumId = sameCity.id;
             r.actions.push({ kind: "stadium", name: sameCity.name, status: "exists" });
+          } else if (noCity) {
+            await tx.stadium.update({
+              where: { id: noCity.id },
+              data: { city: protocol.stadium.city ?? null },
+            });
+            stadiumId = noCity.id;
+            r.actions.push({ kind: "stadium", name: noCity.name, status: "updated", message: "дописан город из протокола" });
           } else if (found[0]) {
-            stadiumId = found[0].id;
-            warn("STADIAM_CITY_DIFF", `Стадион «${found[0].name}» найден без города «${protocol.stadium.city}» — используется существующий`);
-            r.actions.push({ kind: "stadium", name: found[0].name, status: "exists", message: "город отличается" });
+            // одноимённый стадион есть, но город ДРУГОЙ — это другая арена:
+            // создаём свой, чужой не трогаем (город совпадёт с протоколом)
+            const created = await tx.stadium.create({
+              data: {
+                name: protocol.stadium.name,
+                city: protocol.stadium.city ?? null,
+                address: protocol.stadium.address ?? null,
+              },
+            });
+            stadiumId = created.id;
+            r.actions.push({
+              kind: "stadium",
+              name: created.name,
+              status: "created",
+              message: `в базе уже есть «${found[0].name}» (${found[0].city ?? "без города"}) — это другая арена`,
+            });
           } else {
             const created = await tx.stadium.create({
               data: {
@@ -373,7 +401,11 @@ async function runApply(
 
         // ---------- 3. Команды ----------
         const ensureTeam = async (name: string, city?: string): Promise<string> => {
-          const found = await tx.team.findMany({ where: { name: { equals: name, mode: "insensitive" } } });
+          // v1.0.66: варианты регистра вместо insensitive — на коллации C
+          // он не работает для кириллицы («Спартак» дублировался бы)
+          const found = await tx.team.findMany({
+            where: { OR: caseVariants(name).map((v) => ({ name: v })) },
+          });
           if (found.length > 1) {
             const sameCity = city ? found.find((t) => t.city?.toLowerCase() === city.toLowerCase()) : undefined;
             const pick = sameCity ?? found[0];

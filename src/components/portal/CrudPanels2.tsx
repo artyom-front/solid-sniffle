@@ -229,7 +229,9 @@ export function PeoplePanel({ bump, onReload, version = 0, onOpenPerson, userRol
               {p.birthDate && <span className="hidden text-xs text-zinc-400 sm:inline">{new Date(p.birthDate).getFullYear()} г.р.</span>}
               {p.teams.length > 0 && <span className="hidden max-w-[240px] truncate text-xs text-zinc-400 md:inline">{p.teams.join(", ")}</span>}
               <div className="ml-auto flex items-center gap-1">
-                <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-zinc-400 opacity-0 transition-opacity group-hover:opacity-100 hover:text-emerald-600" onClick={() => {
+                {/* v1.0.66: кнопка правки видна всегда (была opacity-0 —
+                    «не могу найти, как отредактировать», feedback66) */}
+                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-zinc-500 hover:text-emerald-700" onClick={() => {
                   setForm({
                     id: p.id,
                     firstName: p.firstName, lastName: p.lastName, middleName: p.middleName ?? "",
@@ -238,8 +240,8 @@ export function PeoplePanel({ bump, onReload, version = 0, onOpenPerson, userRol
                     roles: p.roles.length ? p.roles : ["PLAYER"], photoUrl: p.photoUrl ?? "",
                   });
                   setDupes(null);
-                }} aria-label="Быстрое редактирование">
-                  <Pencil className="h-3.5 w-3.5" />
+                }}>
+                  <Pencil className="mr-1 h-3.5 w-3.5" /> Изменить
                 </Button>
                 {canDelete ? (
                   <SmartDelete
@@ -405,8 +407,8 @@ export function StadiumsPanel({ bump, onReload, version = 0 }: CrudProps) {
             {s.city && <span className="text-xs text-zinc-400">{s.city}</span>}
             {s.capacity && <Badge variant="secondary">{s.capacity.toLocaleString("ru-RU")} мест</Badge>}
             <span className="ml-auto text-xs text-zinc-400">{s.matchesCount} матчей</span>
-            <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-zinc-400 hover:text-emerald-600" onClick={() => setForm({ id: s.id, name: s.name, city: s.city ?? "", address: s.address ?? "", capacity: s.capacity ? String(s.capacity) : "", photoUrl: s.photoUrl ?? "" })} aria-label="Редактировать">
-              <Pencil className="h-3.5 w-3.5" />
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-zinc-500 hover:text-emerald-700" onClick={() => setForm({ id: s.id, name: s.name, city: s.city ?? "", address: s.address ?? "", capacity: s.capacity ? String(s.capacity) : "", photoUrl: s.photoUrl ?? "" })}>
+              <Pencil className="mr-1 h-3.5 w-3.5" /> Изменить
             </Button>
             <DeleteBtn onClick={async () => {
               const res = await apiPost(`/api/admin/stadiums/${s.id}`, null, "DELETE");
@@ -613,13 +615,13 @@ export function BannersPanel({ bump, onReload, version = 0 }: CrudProps) {
             <Badge variant="outline" className="text-zinc-500">{PLACEMENT_LABELS[b.placement] ?? b.placement}</Badge>
             {!b.isActive && <Badge variant="secondary" className="bg-zinc-100 text-zinc-400">выключен</Badge>}
             <span className="ml-auto text-xs text-zinc-400">приоритет {b.priority}</span>
-            <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-zinc-400 hover:text-emerald-600" onClick={() => setForm({
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-zinc-500 hover:text-emerald-700" onClick={() => setForm({
               id: b.id, title: b.title, text: b.text ?? "", linkUrl: b.linkUrl ?? "", imageUrl: b.imageUrl ?? "",
               placement: b.placement, isActive: b.isActive, priority: b.priority,
               imageFit: b.imageFit ?? "cover", imagePos: b.imagePos ?? "center",
               markSize: b.markSize ?? 9, markOpacity: b.markOpacity ?? 70,
-            })} aria-label="Редактировать">
-              <Pencil className="h-3.5 w-3.5" />
+            })}>
+              <Pencil className="mr-1 h-3.5 w-3.5" /> Изменить
             </Button>
             <DeleteBtn onClick={async () => {
               const res = await apiPost(`/api/admin/banners/${b.id}`, null, "DELETE");

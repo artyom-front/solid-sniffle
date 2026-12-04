@@ -36,7 +36,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const match = await db.match.findUnique({
       where: { id },
       include: {
-        homeTeam: true, awayTeam: true, referee: true,
+        homeTeam: true, awayTeam: true, referee: true, stadium: true,
         stage: { include: { season: { include: { league: true } } } },
         officials: { include: { person: true } },
       },
@@ -80,6 +80,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         awayScore: match.awayScore,
         note: match.note,
         isFriendly: match.isFriendly,
+        // v1.0.66: карточка матча — стадион и «важный матч» для формы
+        // редактирования («Изменить матч» в редакторе протокола)
+        isImportant: match.isImportant,
+        stadium: match.stadium ? { id: match.stadium.id, name: match.stadium.name } : null,
         protocolUrl: match.protocolUrl,
         protocolFileName: match.protocolFileName,
         homeTeam: { id: match.homeTeam.id, name: match.homeTeam.name },

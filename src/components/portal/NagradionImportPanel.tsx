@@ -469,8 +469,9 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
       {protocol && (
         <div className="space-y-3">
           <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 text-xs text-emerald-800">
-            <b>Проверьте и при необходимости поправьте данные до записи.</b> Всё, что в форме, уедет в базу как есть:
-            счёт, дата, стадион, составы с номерами, должности (выпадающие списки), события, судьи.
+            <b>Проверьте данные до записи.</b> Шапка матча (счёт, дата, стадион) — перед глазами;
+            составы, события и судьи свёрнуты ниже — раскройте раздел «поправить ▾», только если нужно
+            что-то изменить. Всё, что в форме, уедет в базу как есть.
             {suggestions.length > 0 && (
               <span className="mt-1 block font-semibold text-violet-800">
                 <UserCheck className="mr-1 inline h-3.5 w-3.5" />
@@ -641,94 +642,139 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
             </div>
           </div>
 
-          {/* Команды: составы + штаб */}
+          {/* Команды: составы + штаб — свёрнуты (v1.0.66: компактная
+              раскладка, feedback66 «слишком растянута информация»);
+              раскрыть — поправить номера/профили/старт */}
           {(["home", "away"] as const).map((side) => {
             const team = protocol.teams[side];
             const sideLabel = side === "home" ? "хозяева" : "гости";
+            const starters = team.players.filter((pl) => pl.bench === 0).length;
+            const picksLeft = team.players.filter((pl) => groupFor(pl.name) && !pickOf(pl.name)).length
+              + team.officials.filter((off) => groupFor(off.fullName) && !pickOf(off.fullName)).length;
             return (
-              <div key={side} className="rounded-lg border border-zinc-200 bg-white p-3">
-                <div className="mb-2 flex flex-wrap items-center gap-2">
+              <details key={side} className="rounded-lg border border-zinc-200 bg-white">
+                <summary className="flex cursor-pointer select-none flex-wrap items-center gap-2 px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50/60">
                   <Badge variant="outline" className="text-[10px]">{sideLabel}</Badge>
-                  <Input
-                    value={team.name}
-                    onChange={(e) => patch((p) => { p.teams[side].name = e.target.value; })}
-                    className="h-8 w-44 text-xs"
-                  />
-                  <Input
-                    value={team.city ?? ""}
-                    placeholder="город"
-                    onChange={(e) => patch((p) => { p.teams[side].city = e.target.value || undefined; })}
-                    className="h-8 w-28 text-xs"
-                  />
-                  <span className="text-xs text-zinc-400">состав {team.players.length} · штаб {team.officials.length}</span>
-                </div>
-
-                {/* игроки */}
-                <div className="overflow-x-auto">
-                  <div className="min-w-[540px] space-y-0.5">
-                    {team.players.map((pl, i) => {
-                      const cross = pl.crossRegistration;
-                      return (
-                        <div key={i} className="flex items-center gap-1.5 text-xs">
-                          <Input
-                            type="number" min={1} max={99} placeholder="№" value={pl.number ?? ""}
-                            onChange={(e) => patch((p) => { p.teams[side].players[i].number = e.target.value === "" ? null : Number(e.target.value); })}
-                            className="h-7 w-11 text-center"
-                          />
-                          <Input
-                            value={pl.name}
-                            onChange={(e) => patch((p) => { p.teams[side].players[i].name = e.target.value; })}
-                            className={`h-7 flex-1 ${cross ? "font-semibold" : ""}`}
-                          />
-                          {cross && (
-                            <span
-                              className="shrink-0 text-[11px] font-semibold text-zinc-400"
-                              title={`Сквозная заявка: из заявки ${cross.sourceTeam} · ${cross.sourceTournament}`}
-                            >
-                              *
-                            </span>
-                          )}
-                          {pickSelect(pl.name)}
-                          <select
-                            className="h-7 rounded-md border border-zinc-200 bg-white px-1"
-                            value={pl.bench === 0 ? "0" : "1"}
-                            onChange={(e) => patch((p) => { p.teams[side].players[i].bench = e.target.value === "0" ? 0 : 1; })}
-                          >
-                            <option value="0">старт</option>
-                            <option value="1">запас</option>
-                          </select>
-                          <label className="flex shrink-0 items-center gap-1 text-[11px] text-zinc-500" title="Капитан">
-                            <input
-                              type="checkbox" checked={pl.captain}
-                              onChange={(e) => patch((p) => { p.teams[side].players[i].captain = e.target.checked; })}
-                            />
-                            К
-                          </label>
-                          <label className="flex shrink-0 items-center gap-1 text-[11px] text-zinc-500" title="Вратарь">
-                            <input
-                              type="checkbox" checked={pl.goalkeeper}
-                              onChange={(e) => patch((p) => { p.teams[side].players[i].goalkeeper = e.target.checked; })}
-                            />
-                            ВР
-                          </label>
-                          <button
-                            className="shrink-0 rounded p-1 text-zinc-300 hover:bg-red-50 hover:text-red-500"
-                            title="Убрать из протокола"
-                            onClick={() => patch((p) => { p.teams[side].players.splice(i, 1); })}
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      );
-                    })}
+                  <span className="min-w-0 truncate">{team.name}</span>
+                  <span className="font-normal text-zinc-400">
+                    состав {team.players.length} (старт {starters} · запас {team.players.length - starters}) · штаб {team.officials.length}
+                  </span>
+                  {picksLeft > 0 && (
+                    <span className="rounded-full border border-violet-300 bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800">
+                      тёзки: {picksLeft} без профиля
+                    </span>
+                  )}
+                  <span className="ml-auto shrink-0 font-normal text-zinc-400">поправить ▾</span>
+                </summary>
+                <div className="space-y-2 border-t border-zinc-100 p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      value={team.name}
+                      onChange={(e) => patch((p) => { p.teams[side].name = e.target.value; })}
+                      className="h-8 w-44 text-xs"
+                      aria-label="Название команды"
+                    />
+                    <Input
+                      value={team.city ?? ""}
+                      placeholder="город"
+                      onChange={(e) => patch((p) => { p.teams[side].city = e.target.value || undefined; })}
+                      className="h-8 w-28 text-xs"
+                      aria-label="Город команды"
+                    />
                   </div>
-                </div>
-                <Button
-                  size="sm" variant="ghost" className="mt-1 h-7 text-[11px] text-zinc-400"
-                  onClick={() => patch((p) => { p.teams[side].players.push({ name: "", bench: 1, lineupEvents: [] }); })}
-                >
-                  <Plus className="mr-1 h-3 w-3" /> игрок
-                </Button>
+
+                  {/* игроки: таблица с шапкой — № читается, поля не слипаются */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[620px] text-xs">
+                      <thead>
+                        <tr className="border-b border-zinc-100 text-left text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+                          <th className="w-16 py-1 pr-1">№</th>
+                          <th className="py-1">Игрок</th>
+                          <th className="py-1">Профиль (тёзки)</th>
+                          <th className="w-20 py-1">Состав</th>
+                          <th className="w-8 py-1 text-center" title="Капитан">К</th>
+                          <th className="w-8 py-1 text-center" title="Вратарь">ВР</th>
+                          <th className="w-8 py-1" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {team.players.map((pl, i) => {
+                          const cross = pl.crossRegistration;
+                          return (
+                            <tr key={i} className="border-b border-zinc-50 last:border-0">
+                              <td className="py-0.5 pr-1">
+                                <Input
+                                  type="number" min={1} max={99} placeholder="№" value={pl.number ?? ""}
+                                  onChange={(e) => patch((p) => { p.teams[side].players[i].number = e.target.value === "" ? null : Number(e.target.value); })}
+                                  className="h-7 w-14 text-center"
+                                  title="Игровой номер"
+                                />
+                              </td>
+                              <td className="py-0.5">
+                                <span className="flex min-w-0 items-center gap-1">
+                                  <Input
+                                    value={pl.name}
+                                    onChange={(e) => patch((p) => { p.teams[side].players[i].name = e.target.value; })}
+                                    className={`h-7 min-w-0 flex-1 ${cross ? "font-semibold" : ""}`}
+                                  />
+                                  {cross && (
+                                    <span
+                                      className="shrink-0 text-[11px] font-semibold text-zinc-400"
+                                      title={`Сквозная заявка: из заявки ${cross.sourceTeam} · ${cross.sourceTournament}`}
+                                    >
+                                      *
+                                    </span>
+                                  )}
+                                </span>
+                              </td>
+                              <td className="py-0.5">{pickSelect(pl.name)}</td>
+                              <td className="py-0.5">
+                                <select
+                                  className="h-7 w-full rounded-md border border-zinc-200 bg-white px-1"
+                                  value={pl.bench === 0 ? "0" : "1"}
+                                  onChange={(e) => patch((p) => { p.teams[side].players[i].bench = e.target.value === "0" ? 0 : 1; })}
+                                >
+                                  <option value="0">старт</option>
+                                  <option value="1">запас</option>
+                                </select>
+                              </td>
+                              <td className="py-0.5 text-center">
+                                <label className="flex items-center justify-center text-[11px] text-zinc-500" title="Капитан">
+                                  <input
+                                    type="checkbox" checked={pl.captain}
+                                    onChange={(e) => patch((p) => { p.teams[side].players[i].captain = e.target.checked; })}
+                                  />
+                                </label>
+                              </td>
+                              <td className="py-0.5 text-center">
+                                <label className="flex items-center justify-center text-[11px] text-zinc-500" title="Вратарь">
+                                  <input
+                                    type="checkbox" checked={pl.goalkeeper}
+                                    onChange={(e) => patch((p) => { p.teams[side].players[i].goalkeeper = e.target.checked; })}
+                                  />
+                                </label>
+                              </td>
+                              <td className="py-0.5 text-right">
+                                <button
+                                  className="rounded p-1 text-zinc-300 hover:bg-red-50 hover:text-red-500"
+                                  title="Убрать из протокола"
+                                  onClick={() => patch((p) => { p.teams[side].players.splice(i, 1); })}
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <Button
+                    size="sm" variant="ghost" className="h-7 text-[11px] text-zinc-400"
+                    onClick={() => patch((p) => { p.teams[side].players.push({ name: "", bench: 1, lineupEvents: [] }); })}
+                  >
+                    <Plus className="mr-1 h-3 w-3" /> игрок
+                  </Button>
 
                 {/* штаб */}
                 {team.officials.length > 0 && (
@@ -781,143 +827,177 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                 )}
                 {team.officials.length === 0 && (
                   <Button
-                    size="sm" variant="ghost" className="mt-2 h-7 text-[11px] text-zinc-400"
+                    size="sm" variant="ghost" className="h-7 text-[11px] text-zinc-400"
                     onClick={() => patch((p) => { p.teams[side].officials.push({ fullName: "", role: "Тренер" }); })}
                   >
                     <Plus className="mr-1 h-3 w-3" /> штаб
                   </Button>
                 )}
-              </div>
+                </div>
+              </details>
             );
           })}
 
-          {/* События */}
-          <div className="rounded-lg border border-zinc-200 bg-white p-3">
-            <p className="mb-2 text-xs font-semibold text-zinc-600">
+          {/* События — свёрнуты (v1.0.66): проверить/поправить минуту,
+              тип и автора можно после раскрытия */}
+          <details className="rounded-lg border border-zinc-200 bg-white">
+            <summary className="flex cursor-pointer select-none flex-wrap items-center gap-2 px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50/60">
               События ({protocol.events.length})
-              <span className="font-normal text-zinc-400"> · карточка после своей замены помечается «(Не на поле)»</span>
-            </p>
-            <div className="space-y-0.5">
-              {protocol.events.map((ev, i) => {
-                const offAt = ev.author ? subOutMinute(ev.team, ev.author.name) : null;
-                const offPitch = offAt !== null && offAt <= ev.minute && (ev.icon === "yellow" || ev.icon === "red" || ev.icon === "yellowred");
-                return (
-                  <div key={i} className="flex flex-wrap items-center gap-1.5 text-xs">
-                    <Input
-                      type="number" min={0} max={130} placeholder="′" value={ev.minute}
-                      onChange={(e) => patch((p) => { p.events[i].minute = e.target.value === "" ? 0 : Number(e.target.value); })}
-                      className="h-7 w-12 text-center"
-                    />
-                    <select
-                      className="h-7 rounded-md border border-zinc-200 bg-white px-1"
-                      value={ev.icon}
-                      onChange={(e) => patch((p) => { p.events[i].icon = e.target.value; })}
-                    >
-                      {Object.keys(NAGRADION_EVENT_ICON_MAP).map((icon) => (
-                        <option key={icon} value={icon}>{EVENT_LABELS[icon] ?? icon}</option>
-                      ))}
-                    </select>
-                    <select
-                      className="h-7 rounded-md border border-zinc-200 bg-white px-1"
-                      value={ev.team}
-                      onChange={(e) => patch((p) => { p.events[i].team = e.target.value as "home" | "away"; })}
-                    >
-                      <option value="home">{protocol.teams.home.name.slice(0, 14)}</option>
-                      <option value="away">{protocol.teams.away.name.slice(0, 14)}</option>
-                    </select>
-                    {ev.icon === "substitution" ? (
-                      <span className="flex min-w-0 flex-1 items-center gap-1">
-                        <Input
-                          value={ev.subIn?.name ?? ""} placeholder="вышел" onChange={(e) => patch((p) => { p.events[i].subIn = { name: e.target.value }; })}
-                          className="h-7 flex-1"
-                        />
-                        <span className="text-zinc-400">←</span>
-                        <Input
-                          value={ev.subOut?.name ?? ""} placeholder="ушёл" onChange={(e) => patch((p) => { p.events[i].subOut = { name: e.target.value }; })}
-                          className="h-7 flex-1"
-                        />
-                      </span>
-                    ) : (
-                      <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                        <Input
-                          value={ev.author?.name ?? ""} placeholder="автор" onChange={(e) => patch((p) => { p.events[i].author = { name: e.target.value }; })}
-                          className="h-7 flex-1"
-                        />
-                        {ev.author && pickSelect(ev.author.name)}
-                        {offPitch && (
-                          <span className="shrink-0 text-[11px] text-zinc-400" title="Игрок уже заменён (не на поле)">
-                            (Не на поле)
-                          </span>
-                        )}
-                      </span>
-                    )}
-                    <button
-                      className="shrink-0 rounded p-1 text-zinc-300 hover:bg-red-50 hover:text-red-500"
-                      title="Убрать событие"
-                      onClick={() => patch((p) => { p.events.splice(i, 1); })}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                );
-              })}
+              <span className="font-normal text-zinc-400">карточка после своей замены помечается «(Не на поле)»</span>
+              <span className="ml-auto shrink-0 font-normal text-zinc-400">поправить ▾</span>
+            </summary>
+            <div className="space-y-2 border-t border-zinc-100 p-3">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[620px] text-xs">
+                  <thead>
+                    <tr className="border-b border-zinc-100 text-left text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+                      <th className="w-16 py-1 pr-1">Мин</th>
+                      <th className="w-32 py-1">Тип</th>
+                      <th className="w-28 py-1">Команда</th>
+                      <th className="py-1">Автор / замена</th>
+                      <th className="w-8 py-1" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {protocol.events.map((ev, i) => {
+                      const offAt = ev.author ? subOutMinute(ev.team, ev.author.name) : null;
+                      const offPitch = offAt !== null && offAt <= ev.minute && (ev.icon === "yellow" || ev.icon === "red" || ev.icon === "yellowred");
+                      return (
+                        <tr key={i} className="border-b border-zinc-50 last:border-0">
+                          <td className="py-0.5 pr-1">
+                            <Input
+                              type="number" min={0} max={130} placeholder="′" value={ev.minute}
+                              onChange={(e) => patch((p) => { p.events[i].minute = e.target.value === "" ? 0 : Number(e.target.value); })}
+                              className="h-7 w-14 text-center"
+                              title="Минута события"
+                            />
+                          </td>
+                          <td className="py-0.5">
+                            <select
+                              className="h-7 w-full rounded-md border border-zinc-200 bg-white px-1"
+                              value={ev.icon}
+                              onChange={(e) => patch((p) => { p.events[i].icon = e.target.value; })}
+                            >
+                              {Object.keys(NAGRADION_EVENT_ICON_MAP).map((icon) => (
+                                <option key={icon} value={icon}>{EVENT_LABELS[icon] ?? icon}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="py-0.5">
+                            <select
+                              className="h-7 w-full rounded-md border border-zinc-200 bg-white px-1"
+                              value={ev.team}
+                              onChange={(e) => patch((p) => { p.events[i].team = e.target.value as "home" | "away"; })}
+                            >
+                              <option value="home">{protocol.teams.home.name.slice(0, 14)}</option>
+                              <option value="away">{protocol.teams.away.name.slice(0, 14)}</option>
+                            </select>
+                          </td>
+                          <td className="py-0.5">
+                            {ev.icon === "substitution" ? (
+                              <span className="flex min-w-0 items-center gap-1">
+                                <Input
+                                  value={ev.subIn?.name ?? ""} placeholder="вышел" onChange={(e) => patch((p) => { p.events[i].subIn = { name: e.target.value }; })}
+                                  className="h-7 min-w-0 flex-1"
+                                />
+                                <span className="text-zinc-400">←</span>
+                                <Input
+                                  value={ev.subOut?.name ?? ""} placeholder="ушёл" onChange={(e) => patch((p) => { p.events[i].subOut = { name: e.target.value }; })}
+                                  className="h-7 min-w-0 flex-1"
+                                />
+                              </span>
+                            ) : (
+                              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                                <Input
+                                  value={ev.author?.name ?? ""} placeholder="автор" onChange={(e) => patch((p) => { p.events[i].author = { name: e.target.value }; })}
+                                  className="h-7 min-w-0 flex-1"
+                                />
+                                {ev.author && pickSelect(ev.author.name)}
+                                {offPitch && (
+                                  <span className="shrink-0 text-[11px] text-zinc-400" title="Игрок уже заменён (не на поле)">
+                                    (Не на поле)
+                                  </span>
+                                )}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-0.5 text-right">
+                            <button
+                              className="rounded p-1 text-zinc-300 hover:bg-red-50 hover:text-red-500"
+                              title="Убрать событие"
+                              onClick={() => patch((p) => { p.events.splice(i, 1); })}
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <Button
+                size="sm" variant="ghost" className="h-7 text-[11px] text-zinc-400"
+                onClick={() => patch((p) => { p.events.push({ icon: "goal", team: "home", minute: 0 }); })}
+              >
+                <Plus className="mr-1 h-3 w-3" /> событие
+              </Button>
             </div>
-            <Button
-              size="sm" variant="ghost" className="mt-1 h-7 text-[11px] text-zinc-400"
-              onClick={() => patch((p) => { p.events.push({ icon: "goal", team: "home", minute: 0 }); })}
-            >
-              <Plus className="mr-1 h-3 w-3" /> событие
-            </Button>
-          </div>
+          </details>
 
-          {/* Судьи */}
-          <div className="rounded-lg border border-zinc-200 bg-white p-3">
-            <p className="mb-2 text-xs font-semibold text-zinc-600">Судейская бригада ({protocol.referees.length})</p>
-            <div className="space-y-0.5">
-              {protocol.referees.map((ref, i) => {
-                const auto = refereeRoleOf(ref.role);
-                return (
-                  <div key={i} className="flex flex-wrap items-center gap-1.5 text-xs">
-                    <Input
-                      value={ref.fullName}
-                      onChange={(e) => patch((p) => { p.referees[i].fullName = e.target.value; })}
-                      className="h-7 w-44 flex-1"
-                    />
-                    <Input
-                      value={ref.role}
-                      placeholder="по источнику"
-                      onChange={(e) => patch((p) => { p.referees[i].role = e.target.value; })}
-                      className="h-7 w-36 text-zinc-400"
-                    />
-                    {pickSelect(ref.fullName)}
-                    <select
-                      className={`h-7 rounded-md border px-1 ${auto || ref.roleCode !== undefined ? "border-zinc-200 bg-white" : "border-amber-300 bg-amber-50"}`}
-                      value={ref.roleCode ?? auto}
-                      onChange={(e) => patch((p) => { p.referees[i].roleCode = e.target.value; })}
-                    >
-                      <option value="">не включать</option>
-                      {REFEREE_ROLE_OPTIONS.map((r) => (
-                        <option key={r.code} value={r.code}>{r.name}</option>
-                      ))}
-                    </select>
-                    <button
-                      className="shrink-0 rounded p-1 text-zinc-300 hover:bg-red-50 hover:text-red-500"
-                      title="Убрать из бригады"
-                      onClick={() => patch((p) => { p.referees.splice(i, 1); })}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                );
-              })}
+          {/* Судьи — свёрнуты (v1.0.66) */}
+          <details className="rounded-lg border border-zinc-200 bg-white">
+            <summary className="flex cursor-pointer select-none flex-wrap items-center gap-2 px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50/60">
+              Судейская бригада ({protocol.referees.length})
+              <span className="ml-auto shrink-0 font-normal text-zinc-400">поправить ▾</span>
+            </summary>
+            <div className="space-y-2 border-t border-zinc-100 p-3">
+              <div className="space-y-0.5">
+                {protocol.referees.map((ref, i) => {
+                  const auto = refereeRoleOf(ref.role);
+                  return (
+                    <div key={i} className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <Input
+                        value={ref.fullName}
+                        onChange={(e) => patch((p) => { p.referees[i].fullName = e.target.value; })}
+                        className="h-7 w-44 flex-1"
+                      />
+                      <Input
+                        value={ref.role}
+                        placeholder="по источнику"
+                        onChange={(e) => patch((p) => { p.referees[i].role = e.target.value; })}
+                        className="h-7 w-36 text-zinc-400"
+                      />
+                      {pickSelect(ref.fullName)}
+                      <select
+                        className={`h-7 rounded-md border px-1 ${auto || ref.roleCode !== undefined ? "border-zinc-200 bg-white" : "border-amber-300 bg-amber-50"}`}
+                        value={ref.roleCode ?? auto}
+                        onChange={(e) => patch((p) => { p.referees[i].roleCode = e.target.value; })}
+                      >
+                        <option value="">не включать</option>
+                        {REFEREE_ROLE_OPTIONS.map((r) => (
+                          <option key={r.code} value={r.code}>{r.name}</option>
+                        ))}
+                      </select>
+                      <button
+                        className="shrink-0 rounded p-1 text-zinc-300 hover:bg-red-50 hover:text-red-500"
+                        title="Убрать из бригады"
+                        onClick={() => patch((p) => { p.referees.splice(i, 1); })}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              <Button
+                size="sm" variant="ghost" className="h-7 text-[11px] text-zinc-400"
+                onClick={() => patch((p) => { p.referees.push({ role: "Главный судья", fullName: "" }); })}
+              >
+                <Plus className="mr-1 h-3 w-3" /> судья
+              </Button>
             </div>
-            <Button
-              size="sm" variant="ghost" className="mt-1 h-7 text-[11px] text-zinc-400"
-              onClick={() => patch((p) => { p.referees.push({ role: "Главный судья", fullName: "" }); })}
-            >
-              <Plus className="mr-1 h-3 w-3" /> судья
-            </Button>
-          </div>
+          </details>
 
           {/* Кнопки записи */}
           <div className="flex flex-wrap gap-2">
