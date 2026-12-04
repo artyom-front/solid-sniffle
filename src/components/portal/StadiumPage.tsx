@@ -101,7 +101,13 @@ export default function StadiumPage({ stadiumId, initial }: { stadiumId: string;
                   {m.homeTeam.name} <span className="text-ink3">—</span> {m.awayTeam.name}
                 </span>
                 <span className="hidden truncate text-xs text-ink3 md:inline">{m.league.name}</span>
-                <span className={cn("shrink-0 font-mono text-sm font-bold", m.status === "WALKOVER" ? "text-amber-400" : "text-ink")}>
+                <span
+                  className={cn(
+                    "shrink-0 font-mono text-sm font-bold",
+                    m.status === "WALKOVER" ? "text-amber-400" : m.status === "LIVE" ? "text-live" : score ? "text-ok" : "text-ink3"
+                  )}
+                  title={m.status === "WALKOVER" ? "Техническое поражение" : m.status === "LIVE" ? "Матч идёт" : score ? "Сыгран" : "Запланирован"}
+                >
                   {score ? `${score.home}:${score.away}` : time.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow" })}
                 </span>
               </button>

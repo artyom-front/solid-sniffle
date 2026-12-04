@@ -279,7 +279,13 @@ export default function TeamPage({ teamId, version = 0, initial }: { teamId: str
                   <span className="min-w-0 flex-1 break-words text-ink2">
                     <span className="text-ink3">{isHome ? "дома vs" : "в гостях у"}</span> {rival.name}
                   </span>
-                  <span className={cn("shrink-0 tabular text-[13px] font-bold", m.status === "WALKOVER" ? "text-amber-400" : "text-ink")}>
+                  <span
+                    className={cn(
+                      "shrink-0 tabular text-[13px] font-bold",
+                      m.status === "WALKOVER" ? "text-amber-400" : m.status === "LIVE" ? "text-live" : score ? "text-ok" : "text-ink3"
+                    )}
+                    title={m.status === "WALKOVER" ? "Техническое поражение" : m.status === "LIVE" ? "Матч идёт" : score ? "Сыгран" : "Запланирован"}
+                  >
                     {score ? `${score.home}:${score.away}` : time.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow" })}
                   </span>
                 </button>

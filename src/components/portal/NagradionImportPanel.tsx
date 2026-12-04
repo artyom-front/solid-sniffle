@@ -40,11 +40,13 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { Globe, Loader2, Play, ClipboardCheck, AlertTriangle, CheckCircle2, RotateCcw, GitMerge, X, Plus, UserRound, UserCheck } from "lucide-react";
-import { apiPost } from "./hooks";
+import { apiPost, useFetch } from "./hooks";
 import type { OverviewDTO } from "./types";
 import type { NagradionProtocol, NagradionMergeSuggestion, NagradionMergeCandidate } from "@/lib/nagradion/types";
 import { NAGRADION_EVENT_ICON_MAP, NAGRADION_STAFF_ROLE_MAP, NAGRADION_REFEREE_ROLE_MAP, NEW_PERSON_PICK, personPickKey } from "@/lib/nagradion/types";
 import { STAFF_ROLE_OPTIONS } from "@/lib/registration-roles";
+import { hasRefereeCorpsRole } from "@/lib/roles";
+import { ROLE_LABELS, REGISTRATION_ROLE_LABELS } from "@/lib/labels";
 
 interface ImportAction {
   kind: string;
@@ -143,6 +145,19 @@ function candidateLabel(c: NagradionMergeCandidate): string {
   return `${parts.join(" · ")} · ${history.join(", ")}`;
 }
 
+/** Роль профиля по-русски (PRESIDENT → «Президент / председатель»,
+ *  COACH → «Главный тренер») — обе карты ролей: профильная и заявочная */
+const roleLabel = (code: string) => ROLE_LABELS[code] ?? REGISTRATION_ROLE_LABELS[code] ?? code;
+
+/** Конфликт ролей между кандидатами-тёзками (v1.0.67, кейс «Мингалеев»):
+ *  один профиль — судейский корпус, другой — клубный (игрок/штаб/президент).
+ *  В федерации это, как правило, РАЗНЫЕ профили одного ФИО (судья в одной
+ *  лиге, представитель — в другой): сливать их нельзя. */
+function rolesConflict(a: NagradionMergeCandidate, b: NagradionMergeCandidate): boolean {
+  const corps = (c: NagradionMergeCandidate) => hasRefereeCorpsRole(c.roles);
+  return corps(a) !== corps(b);
+}
+
 /** Группы тёзок из загрузки + неразрешённые из отчёта записи (по нормализованному ФИО) */
 function unionSuggestions(base: NagradionMergeSuggestion[], extra: NagradionMergeSuggestion[]): NagradionMergeSuggestion[] {
   const out = base.map((s) => ({ ...s }));
@@ -171,11 +186,18 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
   const [suggestions, setSuggestions] = useState<NagradionMergeSuggestion[]>([]);
   const [mergeErrors, setMergeErrors] = useState<Record<string, string>>({});
   const [mergedNames, setMergedNames] = useState<string[]>([]);
+  /** v1.0.67: стадион как его распарсил Наградион — для опции «создать»
+   *  в селекте стадионов (выбор из справочника важнее автосоздания) */
+  const [parsedStadium, setParsedStadium] = useState<NagradionProtocol["stadium"] | null>(null);
 
   const leagues = overview?.leagues ?? [];
   const league = leagues.find((l) => l.id === (leagueId || leagues[0]?.id));
   const seasons = league?.seasons ?? [];
   const effectiveSeasonId = friendly ? "friendly" : seasonId || seasons.find((s) => s.isCurrent)?.id || seasons[0]?.id || "";
+
+  // справочник стадионов: импорт ВЫБИРАЕТ существующую арену, а не создаёт
+  const { data: stadiumsData } = useFetch<{ stadiums: { id: string; name: string; city: string | null }[] }>("/api/admin/stadiums");
+  const stadiums = stadiumsData?.stadiums ?? [];
 
   // ---------- Шаг 1: скачать и разобрать ----------
   const load = async () => {
@@ -194,6 +216,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
       return;
     }
     setProtocol(res.data.protocol);
+    setParsedStadium({ ...res.data.protocol.stadium });
     setResult(null);
     setSuggestions(res.data.suggestions ?? []);
     setMergeErrors({});
@@ -205,6 +228,31 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
         : "Матч загружен — проверьте и отредактируйте форму перед записью"
     );
   };
+
+  // ---------- Стадион: выбор из справочника (v1.0.67) ----------
+  const normStadium = (s: { name: string | null; city?: string | null }) =>
+    `${(s.name ?? "").trim().toLowerCase()}|${(s.city ?? "").trim().toLowerCase().replace(/^г\.\s*/, "")}`;
+  /** значение селекта: id существующего стадиона при точном совпадении
+   *  имени+города, иначе «— не указывать —» (создание — явная опция) */
+  const stadiumPick = (() => {
+    if (!protocol?.stadium.name) return "";
+    const hit = stadiums.find((s) => normStadium(s) === normStadium(protocol.stadium));
+    return hit?.id ?? "";
+  })();
+  const setStadiumPick = (v: string) => {
+    if (v === "__new__") {
+      const st = parsedStadium ?? { name: null, city: null, address: null };
+      patch((p) => { p.stadium = { ...st }; });
+      return;
+    }
+    if (!v) {
+      patch((p) => { p.stadium = { name: null, city: null, address: null }; });
+      return;
+    }
+    const st = stadiums.find((s) => s.id === v);
+    if (st) patch((p) => { p.stadium = { name: st.name, city: st.city, address: null }; });
+  };
+  const stadiumExact = !!protocol?.stadium.name && stadiums.some((s) => normStadium(s) === normStadium(protocol.stadium));
 
   // ---------- Шаг 3: применить (правленый) протокол ----------
   const apply = async (dryRun: boolean, reopen = false) => {
@@ -368,7 +416,9 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
   const reopenable = result?.warnings.some((w) => w.code === "REOPEN_REQUIRED") ?? false;
 
   return (
-    <div className="space-y-4">
+    // v1.0.67 (feedback67): панель не шире 800px — на широких экранах
+    // строка состава «разбегалась», глаза бегали от номеров к кнопкам
+    <div className="mx-auto w-full max-w-[800px] space-y-4">
       <div>
         <h3 className="flex items-center gap-1.5 text-base font-bold">
           <Globe className="h-4 w-4 text-emerald-600" /> Импорт матча с Наградиона
@@ -481,24 +531,31 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
             )}
           </div>
 
-          {/* Тёзки: выбрать профиль (или слить дубли) ДО записи */}
+          {/* Тёзки: выбрать профиль (или слить дубли) ДО записи.
+              v1.0.67 (feedback67): стороны подписаны («в протоколе» /
+              «профиль в базе»), роли по-русски, подробности разворачиваются,
+              слияние объяснено; профили «судья vs клубный» НЕ сливаются
+              (кейс «Мингалеев»: судья в одной лиге, президент — в другой) */}
           {suggestions.length > 0 && (
             <div className="space-y-2 rounded-lg border border-violet-200 bg-violet-50 p-3">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-violet-700">
-                <UserCheck className="h-3.5 w-3.5" /> Тёзки: укажите, какой профиль принадлежит каждому ФИО ({suggestions.length})
+                <UserCheck className="h-3.5 w-3.5" /> Тёзки: у {suggestions.length} ФИО из протокола в базе несколько профилей
               </p>
-              <p className="text-[11px] text-violet-700">
-                Нажмите «Это он» у нужного профиля (или выберите его в строке игрока/штаба/судьи). Если это два разных человека — у одного из них
-                нажмите «другой человек — создать профиль». Если профили — дубли одного человека, их можно объединить (Merge, супер-админ).
+              <p className="text-[11px] leading-relaxed text-violet-700">
+                Карточки ниже — <b>профили из вашей базы</b>, у которых ФИО совпало с протоколом. Для каждого ФИО решите:
+                «Это он» — записать на этот профиль, или «другой человек» — создать новый профиль. «Слить дубли» нужен
+                только если в базе случайно ЗАВЕДЁН один человек дважды.
               </p>
               {suggestions.map((s) => {
                 const key = personPickKey(s.who);
                 const cur = pickOf(s.who);
                 const err = mergeErrors[key];
+                const two = s.candidates.length === 2;
+                const conflict = two && rolesConflict(s.candidates[0], s.candidates[1]);
                 return (
                   <div key={key} className="rounded-md border border-violet-200 bg-white p-2">
                     <p className="text-xs font-semibold text-zinc-700">
-                      «{s.who}» — в базе {s.candidates.length} профиля:
+                      В протоколе: «{s.who}» — в базе {s.candidates.length} профиля:
                       {cur && (
                         <span className="ml-2 font-normal text-violet-700">
                           {cur === NEW_PERSON_PICK ? "выбрано: другой человек (будет создан профиль)" : "профиль выбран ✓"}
@@ -508,9 +565,27 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                     <div className="mt-1 grid gap-2 sm:grid-cols-2">
                       {s.candidates.map((c) => (
                         <div key={c.id} className={`rounded border p-2 text-[11px] ${cur === c.id ? "border-violet-400 bg-violet-50/70" : "border-zinc-100 bg-zinc-50/60"}`}>
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Профиль в базе</p>
                           <p className="font-semibold text-zinc-700">{c.name}</p>
-                          <p className="text-zinc-500">{candidateLabel(c)}</p>
-                          <p className="text-zinc-400">{c.roles.length > 0 ? c.roles.join(", ") : "без ролей"}</p>
+                          <p className="flex flex-wrap gap-1 pt-0.5">
+                            {c.roles.length > 0 ? (
+                              c.roles.map((r) => (
+                                <span key={r} className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600">{roleLabel(r)}</span>
+                              ))
+                            ) : (
+                              <span className="text-zinc-400">без ролей</span>
+                            )}
+                          </p>
+                          {/* v1.0.67: подробности разворачиваются — видно, КТО это,
+                              прежде чем выбирать или сливать (feedback67) */}
+                          <details className="mt-1">
+                            <summary className="cursor-pointer select-none text-[10px] font-semibold text-violet-700 hover:text-violet-800">подробности ▾</summary>
+                            <ul className="mt-1 space-y-0.5 text-zinc-500">
+                              <li>Дата рождения: {c.birthDate ?? "не указана"}</li>
+                              <li>Команды по заявкам: {c.teams.length > 0 ? c.teams.join(", ") : "нет заявок"}</li>
+                              <li>События: {c.events} · матчей в составе: {c.lineups}</li>
+                            </ul>
+                          </details>
                           <div className="mt-1 flex flex-wrap gap-1">
                             <Button
                               size="sm" variant={cur === c.id ? "default" : "outline"}
@@ -520,20 +595,46 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                             >
                               <UserCheck className="mr-1 h-3 w-3" /> {cur === c.id ? "Выбран" : "Это он"}
                             </Button>
-                            {s.candidates.length === 2 && (
+                            {two && !conflict && (
                               <Button
                                 size="sm" variant="outline" className="h-6 text-[10px]"
                                 onClick={() => mergePerson(c.id, s.candidates.find((x) => x.id !== c.id)!.id, s.who)}
                                 disabled={busy !== ""}
-                                title="Это дубли одного человека: слить этот профиль в оставшийся (Merge доступен супер-админу)"
+                                title={`Объединить ЭТОТ профиль с соседним в один: заявки, события, составы, бригады и роли перейдут в выбранный. Нажимайте, только если это дубли одного и того же человека (Merge доступен супер-админу)`}
                               >
-                                {busy === "merge" ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <GitMerge className="mr-1 h-3 w-3" />} Слить в другой профиль
+                                {busy === "merge" ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <GitMerge className="mr-1 h-3 w-3" />} Слить дубли
                               </Button>
                             )}
                           </div>
                         </div>
                       ))}
                     </div>
+                    {two && !conflict && (
+                      <p className="mt-1 text-[10px] leading-snug text-zinc-400">
+                        «Слить дубли» объединяет два профиля в один: заявки, события, составы и роли переедут в выбранный профиль.
+                        Для этого матча выберите профиль кнопкой «Это он» — или создайте новый ниже.
+                      </p>
+                    )}
+                    {conflict && (
+                      <p className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] leading-relaxed text-amber-800">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          Один профиль — <b>судья</b>, другой — <b>клубный</b> (штаб/игрок). Обычно это РАЗНЫЕ профили одного ФИО:
+                          человек судит в одной лиге, а в вашей — представитель или игрок клуба. Слияние спрятано — объединять их
+                          нельзя (судья не может быть представителем клуба в одном чемпионате). Выберите подходящий профиль
+                          или создайте новый.
+                        </span>
+                      </p>
+                    )}
+                    <Button
+                      size="sm" variant={cur === NEW_PERSON_PICK ? "default" : "outline"}
+                      className={`mt-1.5 h-6 text-[10px] ${cur === NEW_PERSON_PICK ? "bg-violet-600 hover:bg-violet-700" : "text-violet-700"}`}
+                      onClick={() => setPick(s.who, NEW_PERSON_PICK)}
+                      disabled={busy !== ""}
+                      title="В протоколе другой человек с таким же ФИО — будет создан отдельный профиль"
+                    >
+                      <UserRound className="mr-1 h-3 w-3" /> {cur === NEW_PERSON_PICK ? "Выбрано: другой человек" : "Другой человек — создать профиль"}
+                    </Button>
                     {s.candidates.length > 2 && (
                       <p className="mt-1 text-[11px] text-zinc-500">Профилей больше двух: выберите нужный кнопкой «Это он» — объединять их отсюда нельзя.</p>
                     )}
@@ -615,29 +716,31 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                   <option value="other">не сыгран</option>
                 </select>
               </label>
-              <label className="space-y-1">
-                <span className="text-zinc-400">Стадион</span>
-                <Input
-                  value={protocol.stadium.name ?? ""}
-                  onChange={(e) => patch((p) => { p.stadium.name = e.target.value || null; })}
-                  className="h-8"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-zinc-400">Город стадиона</span>
-                <Input
-                  value={protocol.stadium.city ?? ""}
-                  onChange={(e) => patch((p) => { p.stadium.city = e.target.value || null; })}
-                  className="h-8"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-zinc-400">Турнир</span>
-                <Input
-                  value={protocol.tournamentName}
-                  onChange={(e) => patch((p) => { p.tournamentName = e.target.value; })}
-                  className="h-8"
-                />
+              <label className="space-y-1 sm:col-span-2">
+                <span className="text-zinc-400">Стадион (из справочника)</span>
+                <select
+                  className="h-8 w-full rounded-md border border-zinc-200 bg-white px-2"
+                  value={stadiumPick}
+                  onChange={(e) => setStadiumPick(e.target.value)}
+                  title="Стадион выбирается из справочника «Стадионы» — новый создаётся только явным выбором опции"
+                >
+                  <option value="">— не указывать —</option>
+                  {stadiums.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}{s.city ? `, ${s.city}` : ""}</option>
+                  ))}
+                  {!stadiumExact && protocol.stadium.name && (
+                    <option value="__new__">
+                      создать: «{protocol.stadium.name}»{protocol.stadium.city ? ` (${protocol.stadium.city})` : ""}
+                    </option>
+                  )}
+                </select>
+                <span className="block text-[10px] leading-snug text-zinc-400">
+                  {stadiumExact
+                    ? "Найден в справочнике — будет привязан к матчу"
+                    : protocol.stadium.name
+                      ? "Точного совпадения в справочнике нет: выберите арену сами или создайте новую явно"
+                      : "У матча стадиона не будет (можно указать позже в форме матча)"}
+                </span>
               </label>
             </div>
           </div>

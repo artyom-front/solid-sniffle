@@ -61,10 +61,6 @@ export default function LeaguePage({ leagueId, tab, overview, version }: Props) 
               <FormatChip format={league.format} />
               <h1 className="break-words text-[22px] font-bold leading-tight text-ink">{league.name}</h1>
             </div>
-            <p className="mt-1 break-words text-xs text-ink3">
-              {league.yellowCardLimit} ЖК → пропуск · КК → {league.redCardBanMatches} матч · техпоражение {league.walkoverScore}:0
-              {league.transferWindowEnd && " · трансферное окно до " + new Date(league.transferWindowEnd).toLocaleDateString("ru-RU")}
-            </p>
           </div>
           {league.seasons.length > 1 && (
             <select
