@@ -346,9 +346,10 @@ function MatchRow({ m }: { m: LivescoreMatchDTO }) {
   const elapsed = Math.floor((Date.now() - time.getTime()) / 60000);
   const liveMinute = elapsed >= 95 ? "90+" : `${Math.max(0, Math.min(90, elapsed))}'`;
 
-  // подсветка цифр: LIVE — красный, технический — янтарный, иначе
-  // выигравшая сторона ярче (симметрично подсветке имён команд)
-  const hot = m.status === "LIVE" ? "text-live" : m.status === "WALKOVER" ? "text-amber-400" : null;
+  // подсветка цифр (v1.0.67, единый стандарт со всеми списками клиента):
+  // LIVE — красный, технический — янтарный, сыгран — зелёный (статус без
+  // слов, feedback67), запланирован — серый
+  const hot = m.status === "LIVE" ? "text-live" : m.status === "WALKOVER" ? "text-amber-400" : m.status === "COMPLETED" ? "text-ok" : null;
   const digit = (win: boolean, empty: boolean) =>
     hot ?? (empty ? "text-ink3" : win ? "text-ink" : "text-ink2");
   // имя: вес 400 всегда (FS), bold — только у LIVE-матча

@@ -343,21 +343,21 @@ function MatchStatus({ m, kickoffTime }: { m: NonNullable<MatchDetail["match"]>;
       </p>
     );
   }
-  if (m.status === "SCHEDULED") {
+  if (m.status === "SCHEDULED" || m.status === "COMPLETED") {
+    // v1.0.67 (feedback67): сыгранный и запланированный — одинаково
+    // «13:00 · 16.05.26» (слово «Завершён» убрано — статус передаёт
+    // цвет цифр счёта), дата короткая
     return (
       <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-xs">
         <span className="tabular font-semibold text-ink2">{kickoffTime}</span>
-        <span className="text-ink3">
-          {new Date(m.kickoff).toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "Europe/Moscow" })}
+        <span className="tabular text-ink3">
+          {new Date(m.kickoff).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "2-digit", timeZone: "Europe/Moscow" })}
         </span>
       </p>
     );
   }
   if (m.status === "POSTPONED") {
     return <p className="text-xs font-semibold uppercase tracking-wide text-ink2">перенесён</p>;
-  }
-  if (m.status === "COMPLETED") {
-    return <p className="text-xs font-semibold text-ink2">Завершён</p>;
   }
   if (m.status === "WALKOVER") {
     return (

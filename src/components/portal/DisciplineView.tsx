@@ -4,7 +4,7 @@
 
 import { Ban, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useFetch, fmtDate } from "./hooks";
+import { useFetch, fmtShortDate } from "./hooks";
 import type { SuspensionDTO } from "./types";
 import { SOURCE_LABELS } from "@/lib/labels";
 import { LoadingBlock, ErrorBlock, EmptyState } from "./ui-bits";
@@ -62,7 +62,7 @@ export default function DisciplineView({ seasonId, version, onOpenPlayer }: { se
             <button key={s.id} onClick={() => onOpenPlayer(s.person.id)} className="flex w-full flex-wrap items-center gap-3 border-b border-sline/40 px-4 py-2.5 text-left transition-colors last:border-b-0 hover:bg-s2/50">
               <div className="min-w-[180px] flex-1">
                 <p className="text-sm font-medium text-ink2">{s.person.name}</p>
-                <p className="text-xs text-ink3">{s.team?.name ?? "—"} · {fmtDate(s.createdAt, false)}</p>
+                <p className="text-xs tabular text-ink3">{s.team?.name ?? "—"} · {fmtShortDate(s.createdAt)}</p>
               </div>
               <span className="rounded-full bg-s2 px-2 py-0.5 text-xs text-ink2">{SOURCE_LABELS[s.source] ?? s.source}</span>
               <span className="text-xs text-ink3">отбыто {s.matchesServed}/{s.matchesTotal}</span>

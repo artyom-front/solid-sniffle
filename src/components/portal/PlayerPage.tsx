@@ -10,7 +10,7 @@ import { useState } from "react";
 import { Flag, Shield, UserCog, Ban, ArrowRightLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { useFetch, fmtDate, fmtShortDate } from "./hooks";
+import { useFetch, fmtShortDate } from "./hooks";
 import { navigate } from "./router";
 import { EVENT_LABELS, SOURCE_LABELS, POSITION_LABELS } from "@/lib/labels";
 import { LoadingBlock, PositionBadge, EmptyState } from "./ui-bits";
@@ -334,7 +334,12 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
                       >
                         <span className="w-20 shrink-0 text-xs text-ink3">{fmtShortDate(m.kickoff)}</span>
                         <span className="min-w-0 flex-1 break-words font-medium text-ink2">{m.home} — {m.away}</span>
-                        <span className="shrink-0 font-mono text-sm font-bold text-gold">
+                        <span
+                          className={cn(
+                            "shrink-0 font-mono text-sm font-bold",
+                            m.status === "COMPLETED" ? "text-ok" : m.status === "WALKOVER" ? "text-amber-400" : "text-ink3"
+                          )}
+                        >
                           {m.status === "COMPLETED" ? `${m.homeScore}:${m.awayScore}` : m.status === "WALKOVER" ? "WO" : "—"}
                         </span>
                       </button>
@@ -528,7 +533,7 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-ink">{SOURCE_LABELS[s.source] ?? s.source}</span>
                     <span className="text-xs text-ink3">{s.league}</span>
-                    <span className="text-xs text-ink3">{fmtDate(s.createdAt, false)}</span>
+                    <span className="text-xs tabular text-ink3">{fmtShortDate(s.createdAt)}</span>
                     <span className={cn("ml-auto text-xs font-bold", s.isActive ? "text-live" : "text-ink3")}>
                       {s.isLifetime ? "пожизненно" : s.isActive ? `осталось ${matchesWord(s.matchesTotal - s.matchesServed)}` : `отбыто ${s.matchesServed}/${s.matchesTotal}`}
                     </span>

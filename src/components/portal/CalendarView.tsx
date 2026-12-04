@@ -1,13 +1,26 @@
 "use client";
 
-// Календарь матчей «Ночь под прожекторами»: туры, статусы, стадион и судья.
+// Календарь матчей: туры, статусы, стадион и судья.
+//
+// v1.0.67 (feedback67, золотой стандарт livescore-лент):
+//  • статусы — ЦВЕТОМ цифр, без слов: сыгран — зелёный, идёт — красный
+//    (LIVE), запланирован — серые прочерки; WO/«перенесён» — компактные
+//    пометки в колонке даты (title-подсказка — на каждой ячейке);
+//  • даты короткие «16.05.26 · 13:00» (вместо «16 мая 2026 г., 13:00»);
+//  • заголовки туров — без даты («1-й тур»), шапка «Календарь матчей ·
+//    N матчей в сезоне» убрана (фильтры остались);
+//  • колонки ровные: счёт — в фиксированной колонке по центру блока
+//    команд (хозяева/гости — flex-1 с двух сторон), стадион и судья —
+//    фиксированные колонки с «—» вместо пустоты.
 
 import { useState } from "react";
 import { MapPin, Flag } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useFetch, fmtDate } from "./hooks";
+import { useFetch } from "./hooks";
 import type { MatchDTO } from "./types";
-import { LoadingBlock, ErrorBlock, StatusBadge, matchScore, EmptyState } from "./ui-bits";
+import { LoadingBlock, ErrorBlock, matchScore, EmptyState } from "./ui-bits";
+
+const TZ = "Europe/Moscow";
 
 export default function CalendarView({ seasonId, version, onOpenMatch }: { seasonId: string; version: number; onOpenMatch: (id: string) => void }) {
   const { data, loading, error } = useFetch<{ matches: MatchDTO[] }>(seasonId ? `/api/public/matches?seasonId=${seasonId}` : null, version);
@@ -33,11 +46,7 @@ export default function CalendarView({ seasonId, version, onOpenMatch }: { seaso
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-bold text-ink">Календарь матчей</p>
-          <p className="text-xs text-ink3">{data.matches.length} матчей в сезоне</p>
-        </div>
+      <div className="flex flex-wrap items-center gap-3">
         <div className="flex gap-1 rounded-lg bg-s2 p-1">
           {([["all", "Все"], ["past", "Сыгранные"], ["upcoming", "Предстоящие"]] as const).map(([id, label]) => (
             <button
@@ -53,15 +62,29 @@ export default function CalendarView({ seasonId, version, onOpenMatch }: { seaso
 
       {[...rounds.entries()].map(([round, list]) => (
         <div key={round} className="overflow-hidden rounded-xl border border-sline bg-s1">
-          <div className="flex items-center gap-2 border-b border-sline/60 bg-s2/50 px-3 py-2.5 md:px-4">
+          <div className="flex items-center border-b border-sline/60 bg-s2/50 px-3 py-2.5 md:px-4">
             <span className="rounded-md bg-gold px-2 py-0.5 text-xs font-bold text-goldink">{round > 0 ? `${round}-й тур` : "Без тура"}</span>
-            <span className="text-xs text-ink3">{fmtDate(list[0].kickoff, false)}</span>
           </div>
           <div className="divide-y divide-sline/40">
             {list.map((m) => {
               const score = matchScore(m);
-              // цвет цифр — как у ScoreBox: технический — янтарный, без счёта — приглушённый
-              const digitColor = m.status === "WALKOVER" ? "text-amber-400" : score ? "text-ink" : "text-ink3";
+              const ko = new Date(m.kickoff);
+              const dateShort = ko.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "2-digit", timeZone: TZ });
+              const time = ko.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
+              const dateLong = ko.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric", timeZone: TZ });
+              // статус — ЦВЕТОМ цифр (FS-стандарт): сыгран — зелёный,
+              // идёт — красный, технический — янтарный, запланирован — серый
+              const digitColor =
+                m.status === "COMPLETED" ? "text-ok"
+                : m.status === "LIVE" ? "text-live"
+                : m.status === "WALKOVER" ? "text-amber-400"
+                : "text-ink3";
+              const scoreTitle =
+                m.status === "COMPLETED" ? `Сыгран — ${score?.home}:${score?.away}`
+                : m.status === "LIVE" ? "Матч идёт сейчас"
+                : m.status === "WALKOVER" ? `Техническое поражение — ${score?.home}:${score?.away}`
+                : m.status === "POSTPONED" ? "Перенесён"
+                : "Запланирован";
               return (
                 <button
                   key={m.id}
@@ -70,43 +93,64 @@ export default function CalendarView({ seasonId, version, onOpenMatch }: { seaso
                     // мобайл (<md): мета-строка (дата·статус) + команды друг под
                     // другом, счёт по цифре справа (см. комментарий в MatchDayView)
                     "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2.5 text-left transition-colors hover:bg-s2/50",
-                    "md:flex md:flex-wrap md:items-center md:gap-x-4 md:gap-y-1 md:px-4 md:py-3"
+                    // v1.0.67: без wrap на десктопе — при переносе колонка
+                    // судьи уезжала на вторую строку под дату («поехавшая
+                    // вёрстка», feedback67); всё в одну строку, колонки —
+                    // фиксированной ширины, переполнение режется truncate
+                    "md:flex md:items-center md:gap-x-4 md:px-4 md:py-3"
                   )}
                 >
-                  {/* дата: мобайл — строка 1 слева; десктоп — колонка слева */}
-                  <span className="col-start-1 row-start-1 min-w-0 truncate text-xs text-ink3 md:order-1 md:w-36 md:shrink-0 md:whitespace-normal">
-                    {fmtDate(m.kickoff)}
-                  </span>
-                  {/* статус: мобайл — строка 1 справа; десктоп — после счёта */}
-                  <span className="col-start-2 row-start-1 flex items-center justify-end gap-1.5 md:order-3 md:w-32 md:shrink-0">
-                    {m.status === "WALKOVER" && <span className="rounded bg-amber-400/15 px-1.5 py-0.5 text-xs font-bold text-amber-400">WO</span>}
-                    <StatusBadge status={m.status} />
+                  {/* дата·время (+ компактная пометка статуса, если нестандартный):
+                      мобайл — строка 1 слева; десктоп — колонка слева */}
+                  <span className="col-start-1 row-start-1 flex min-w-0 flex-col items-start gap-0.5 md:order-1 md:w-28 md:shrink-0" title={`${dateLong}, ${time} — ${scoreTitle}`}>
+                    <span className="truncate whitespace-nowrap text-xs tabular text-ink3">{dateShort} · {time}</span>
+                    {m.status === "LIVE" && (
+                      <span className="rounded bg-live/15 px-1.5 py-0.5 text-[10px] font-bold leading-none text-live">LIVE</span>
+                    )}
+                    {m.status === "WALKOVER" && (
+                      <span className="rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold leading-none text-amber-400" title="Техническое поражение">WO</span>
+                    )}
+                    {m.status === "POSTPONED" && (
+                      <span className="rounded bg-warn/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-warn">перенесён</span>
+                    )}
                   </span>
                   {/* команды и счёт: мобайл — «растворяются» (contents) в строки
-                   *  грида; десктоп — классический блок «Хозяева 2:1 Гости» */}
-                  <span className="contents text-sm font-medium md:order-2 md:flex md:min-w-[220px] md:flex-1 md:items-center md:justify-end md:gap-2">
-                    <span className="col-start-1 row-start-2 min-w-0 truncate text-ink2 md:text-right">{m.homeTeam.name}</span>
-                    <span className="contents font-mono text-sm font-bold tabular md:flex md:shrink-0 md:items-center">
-                      <span className={cn("col-start-2 row-start-2 flex items-center justify-end font-mono text-sm font-bold tabular md:justify-center", digitColor)}>
+                   *  грида; десктоп — «Хозяева 2:1 Гости»: команды flex-1 по
+                   *  обе стороны, счёт — фиксированная колонка по центру →
+                   *  у всех строк цифры на одной вертикали (feedback67) */}
+                  <span className="contents text-sm font-medium md:order-2 md:flex md:min-w-[180px] md:flex-1 md:items-center md:gap-2">
+                    <span className="col-start-1 row-start-2 min-w-0 truncate text-ink2 md:flex-1 md:text-right">{m.homeTeam.name}</span>
+                    {/* счёт: цифры в фиксированных полуколонках (w-5) по обе
+                     *  стороны двоеточия → двоеточие ВСЕГДА на одной вертикали,
+                     *  у любого количества цифр (10:9 не сдвигает «:») */}
+                    <span className="contents font-mono text-sm font-bold tabular md:flex md:w-14 md:shrink-0 md:items-center md:justify-center">
+                      <span className={cn("col-start-2 row-start-2 flex items-center justify-end tabular md:w-5 md:justify-end", digitColor)}>
                         {score ? score.home : "—"}
                       </span>
-                      <span className="hidden px-1 md:inline" aria-hidden>
+                      <span className="hidden px-0.5 md:inline" aria-hidden>
                         :
                       </span>
-                      <span className={cn("col-start-2 row-start-3 flex items-center justify-end font-mono text-sm font-bold tabular md:justify-center", digitColor)}>
+                      <span className={cn("col-start-2 row-start-3 flex items-center justify-end tabular md:w-5 md:justify-start", digitColor)}>
                         {score ? score.away : "—"}
                       </span>
                     </span>
-                    <span className="col-start-1 row-start-3 min-w-0 truncate text-ink2">{m.awayTeam.name}</span>
+                    <span className="col-start-1 row-start-3 min-w-0 truncate text-ink2 md:flex-1">{m.awayTeam.name}</span>
                   </span>
-                  {/* стадион / судья — только десктоп */}
-                  <span className="hidden items-center gap-1 text-xs text-ink3 md:order-4 md:flex md:w-40 md:shrink-0">
+                  {/* стадион / судья — только десктоп; «—» вместо пустоты,
+                      чтобы колонка была ровной у всех строк */}
+                  <span
+                    className="hidden items-center gap-1 text-xs text-ink3 md:order-3 md:flex md:w-32 md:shrink-0"
+                    title={m.stadium ? `${m.stadium.name}${m.stadium.city ? `, ${m.stadium.city}` : ""}` : "Стадион не указан"}
+                  >
                     <MapPin className="h-3 w-3 shrink-0" />
                     <span className="truncate">{m.stadium?.name ?? "—"}</span>
                   </span>
-                  <span className="hidden items-center gap-1 text-xs text-ink3 md:order-5 md:w-36 md:shrink-0 md:items-center lg:flex">
+                  <span
+                    className="hidden items-center gap-1 text-xs text-ink3 md:order-4 md:flex md:w-32 md:shrink-0"
+                    title={m.referee ? `Главный судья: ${m.referee.name}` : "Судья не назначен"}
+                  >
                     <Flag className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{m.referee?.name ?? "судья не назначен"}</span>
+                    <span className="truncate">{m.referee?.name ?? "—"}</span>
                   </span>
                 </button>
               );
