@@ -58,6 +58,8 @@ export interface ProtocolData {
     id: string; round: number | null; kickoff: string; status: string; walkoverType: string | null;
     homeScore: number | null; awayScore: number | null; note: string | null;
     isFriendly: boolean; protocolUrl: string | null; protocolFileName: string | null;
+    /** v1.0.66: стадион и «важный матч» — для «Изменить матч» в редакторе */
+    isImportant: boolean; stadium: { id: string; name: string } | null;
     homeTeam: { id: string; name: string }; awayTeam: { id: string; name: string };
     referee: { id: string; name: string } | null;
     season: { id: string; name: string } | null;

@@ -89,8 +89,10 @@ const SECTIONS: { id: Section; label: string; icon: React.ComponentType<{ classN
   { id: "teams", label: "Клубы и команды", icon: Shield, group: "Справочники", roles: ["CLUB_ADMIN", "LEAGUE_ADMIN", "SUPER_ADMIN"] },
   { id: "people", label: "Люди", icon: Users, group: "Справочники", roles: ["CLUB_ADMIN", "LEAGUE_ADMIN", "SUPER_ADMIN"] },
   { id: "import", label: "Импорт (массово)", icon: FileSpreadsheet, group: "Справочники", roles: ["CLUB_ADMIN", "LEAGUE_ADMIN", "SUPER_ADMIN"] },
-  // v1.0.61: протокол матча по ссылке с Наградиона — идемпотентный импорт
-  { id: "nagradion", label: "Импорт матча (Наградион)", icon: Globe, group: "Справочники", roles: ["LEAGUE_ADMIN", "SUPER_ADMIN"] },
+  // v1.0.61: протокол матча по ссылке с Наградионе — идемпотентный импорт.
+  // v1.0.66: подпись короче — «Импорт матча (Наградион)» не влезала в
+  // сайдбар в одну строку (верстка пункта «ехала», feedback66)
+  { id: "nagradion", label: "Импорт с Наградиона", icon: Globe, group: "Справочники", roles: ["LEAGUE_ADMIN", "SUPER_ADMIN"] },
   { id: "stadiums", label: "Стадионы", icon: MapPin, group: "Справочники", roles: ["LEAGUE_ADMIN", "SUPER_ADMIN"] },
   { id: "registrations", label: "Заявки и трансферы", icon: ArrowRightLeft, group: "Справочники", roles: ["CLUB_ADMIN", "LEAGUE_ADMIN", "SUPER_ADMIN"] },
   // v1.0.32: контент сайта и системные разделы — только SUPER_ADMIN
@@ -528,13 +530,17 @@ function AdminNav({ groups, sections, section, onSelect }: {
             <button
               key={s.id}
               onClick={() => onSelect(s.id)}
+              title={s.label}
               className={cn(
-                "mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                "mb-0.5 flex min-w-0 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                 section === s.id ? "bg-emerald-50 text-emerald-700" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
               )}
             >
               <s.icon className={cn("h-4 w-4 shrink-0", section === s.id ? "text-emerald-600" : "text-zinc-400")} />
-              {s.label}
+              {/* v1.0.66: длинные подписи («Импорт матча (Наградион)») не
+                  переносятся на две строки — обрезка одной строкой,
+                  полное название — в тултипе */}
+              <span className="min-w-0 flex-1 truncate text-left">{s.label}</span>
             </button>
           ))}
         </div>

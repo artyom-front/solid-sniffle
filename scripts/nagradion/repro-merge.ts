@@ -37,6 +37,10 @@ const mode = modeArg === "pick" || modeArg === "new" || modeArg === "optout" ? m
 const withConflicts = args.has("--conflicts");
 const keep = args.has("--keep");
 
+/** стадион, связанный импортом с тестовым матчем (удаляется при cleanup,
+ * если остался без матчей; сид-арены не трогаем — сверяем город) */
+let linkedStadiumId: string | null = null;
+
 let failures = 0;
 /** судьи матча, созданные для режима optout (удаляются при cleanup) */
 const createdReferees: string[] = [];
@@ -172,6 +176,15 @@ if (mode === "pick" || mode === "new") {
   await printMatch(matchId);
   const m2 = await db.match.findUnique({ where: { id: matchId! } });
   check("матч завершён 2:6 без возврата в работу", apply2.status === 200 && m2?.status === "COMPLETED" && m2.homeScore === 2 && m2.awayScore === 6, `status=${m2?.status} счёт=${m2?.homeScore}:${m2?.awayScore}`);
+  // v1.0.66: стадион пишется с ГОРОДОМ из протокола («Олимпийский»,
+  // Чебоксары) — одноимённая арена в другом городе больше не подменяется
+  const st = m2?.stadiumId ? await db.stadium.findUnique({ where: { id: m2.stadiumId } }) : null;
+  check(
+    "стадион записан из протокола («Олимпийский», Чебоксары)",
+    !!st && st.name === "Олимпийский" && st.city === "Чебоксары",
+    `стадион=${st ? `${st.name} (${st.city ?? "без города"})` : "не записан"}`,
+  );
+  if (st && st.city === "Чебоксары") linkedStadiumId = st.id;
   check("нет предупреждений о несопоставленных строках", !(r2?.warnings ?? []).some((w: Warn) => ["NOT_COMPLETED", "EVENTS_NOT_WRITTEN", "PERSON_NOT_MAPPED"].includes(w.code)));
   const kuEvents = await db.matchEvent.findMany({ where: { matchId, person: { lastName: "Кураков" } }, include: { person: true } });
   check("гол 51′ и автогол 82′ записаны на «Куракова»", kuEvents.length === 2 && kuEvents.some((e) => e.type === "GOAL" && e.minute === 51) && kuEvents.some((e) => e.type === "OWN_GOAL" && e.minute === 82), kuEvents.map((e) => `${e.minute}${e.type}`).join(","));
@@ -212,6 +225,9 @@ if (mode === "pick" || mode === "new") {
   await printMatch(matchId);
   const m2 = await db.match.findUnique({ where: { id: matchId! } });
   check("осознанный пропуск новых людей НЕ блокирует завершение (нет NOT_COMPLETED)", apply2.status === 200 && !(r2?.warnings ?? []).some((w: Warn) => w.code === "NOT_COMPLETED") && m2?.status === "COMPLETED", `status=${m2?.status}`);
+  const st = m2?.stadiumId ? await db.stadium.findUnique({ where: { id: m2.stadiumId } }) : null;
+  check("стадион записан из протокола («Олимпийский», Чебоксары)", !!st && st.name === "Олимпийский" && st.city === "Чебоксары", `стадион=${st ? `${st.name} (${st.city ?? "без города"})` : "не записан"}`);
+  if (st && st.city === "Чебоксары") linkedStadiumId = st.id;
   check("пропущенные строки перечислены предупреждением (не молча)", (r2?.warnings ?? []).filter((w: Warn) => w.code === "PERSON_NOT_MAPPED" && w.message.includes("создание отключено")).length > 0);
   // единственные записанные события — Куракова: гол 51′ (гости) и автогол 82′ (в пользу хозяев)
   check("счёт — только по записанным событиям (1:1)", m2?.homeScore === 1 && m2.awayScore === 1 && r2?.computedScore?.home === 1 && r2.computedScore.away === 1, `счёт=${m2?.homeScore}:${m2?.awayScore}`);
@@ -242,6 +258,9 @@ if (mode === "pick" || mode === "new") {
   await printMatch(matchId);
   const m2 = await db.match.findUnique({ where: { id: matchId! } });
   check("матч завершён 2:6 без возврата в работу", apply2.status === 200 && m2?.status === "COMPLETED" && m2.homeScore === 2 && m2.awayScore === 6, `status=${m2?.status} счёт=${m2?.homeScore}:${m2?.awayScore}`);
+  const st = m2?.stadiumId ? await db.stadium.findUnique({ where: { id: m2.stadiumId } }) : null;
+  check("стадион записан из протокола («Олимпийский», Чебоксары)", !!st && st.name === "Олимпийский" && st.city === "Чебоксары", `стадион=${st ? `${st.name} (${st.city ?? "без города"})` : "не записан"}`);
+  if (st && st.city === "Чебоксары") linkedStadiumId = st.id;
   const kuEvents = await db.matchEvent.findMany({ where: { matchId, personId: B.id } });
   check("гол 51′ и автогол 82′ — на оставшийся профиль", kuEvents.length === 2 && kuEvents.some((e) => e.type === "GOAL" && e.minute === 51) && kuEvents.some((e) => e.type === "OWN_GOAL" && e.minute === 82));
 }
@@ -348,6 +367,14 @@ async function cleanup(name: string) {
     if (used === 0) await db.team.delete({ where: { id: t.id } }).catch(() => {});
   }
   for (const id of createdReferees.splice(0)) await deletePersonIfOrphan(id, startedAt);
+  // v1.0.66: созданный импортом стадион («Олимпийский», Чебоксары) —
+  // удаляем, если после удаления тестовых матчей остался без матчей;
+  // сид-арену (Новочебоксарск) защищает проверка города
+  if (linkedStadiumId) {
+    const s = await db.stadium.findUnique({ where: { id: linkedStadiumId } });
+    const used = await db.match.count({ where: { stadiumId: linkedStadiumId } });
+    if (s && used === 0 && s.city === "Чебоксары") await db.stadium.delete({ where: { id: s.id } }).catch(() => {});
+  }
 }
 
 /** удалить персону, если она создана после `since` и осталась без связей */
