@@ -153,14 +153,16 @@ export function BackButton({ onClick, label = "Назад" }: { onClick?: () => 
   );
 }
 
-/** Плитка-показатель для профилей (FS-метрики, Р-24): цифра 18px/700,
- *  подпись 10px UPPERCASE серый — перенос ТОЛЬКО по словам (без
- *  разрыва «АССИС/ТЫ»), карточки — auto-fit minmax(96px, 1fr),
- *  переносятся на следующий ряд, а не скроллятся. */
+/** Плитка-показатель для профилей (FS-метрики, Р-24): цифра 18px/700
+ *  (feedback71: text-lg в новой FS-шкале = 16px, поэтому тут text-xl
+ *  = 18/24 — как в директиве «статы 18px/700»), подпись 10px
+ *  UPPERCASE серый — перенос ТОЛЬКО по словам (без разрыва
+ *  «АССИС/ТЫ»), карточки — auto-fit minmax(96px, 1fr), переносятся
+ *  на следующий ряд, а не скроллятся. */
 export function StatTile({ value, label, accent, title }: { value: React.ReactNode; label: string; accent?: boolean; title?: string }) {
   return (
     <div title={title} className="min-w-0 rounded-md bg-s2 px-2 py-2 text-center">
-      <p className={cn("tabular text-lg font-bold leading-tight", accent ? "text-gold" : "text-ink")}>{value}</p>
+      <p className={cn("tabular text-xl font-bold leading-[24px]", accent ? "text-gold" : "text-ink")}>{value}</p>
       <p className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.6px] text-ink3">{label}</p>
     </div>
   );

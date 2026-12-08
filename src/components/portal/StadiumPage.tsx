@@ -47,7 +47,8 @@ export default function StadiumPage({ stadiumId, initial }: { stadiumId: string;
             <MapPin className="h-7 w-7 text-gold" />
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-black tracking-tight text-ink">{stadium.name}</h1>
+            {/* FS scores-heading-01: 22px/700 (макс. вес шкалы FlashScore — 700) */}
+            <h1 className="text-3xl font-bold tracking-tight text-ink">{stadium.name}</h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-ink3">
               {stadium.city && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{stadium.city}{stadium.address ? `, ${stadium.address}` : ""}</span>}
               {stadium.capacity && <span className="flex items-center gap-1"><Users className="h-3 w-3" />вместимость {stadium.capacity.toLocaleString("ru-RU")}</span>}
