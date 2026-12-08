@@ -11,11 +11,12 @@ export default function SiteError({ error, reset }: { error: Error & { digest?: 
 
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
-      <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-live/10 font-mono text-2xl font-black text-live">
+      {/* feedback71: шкала FlashScore — h1 22px/700, бейдж 20px/700 */}
+      <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-live/10 font-mono text-2xl font-bold text-live">
         500
       </span>
       <div>
-        <h1 className="text-2xl font-black tracking-tight text-ink">Что-то пошло не так</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-ink">Что-то пошло не так</h1>
         <p className="mt-2 max-w-md text-sm text-ink2">
           Внутренняя ошибка при загрузке страницы. Мы уже знаем об этом — попробуйте обновить страницу.
           {error.digest && <span className="mt-1 block font-mono text-xs text-ink3">digest: {error.digest}</span>}

@@ -4116,3 +4116,54 @@ parseNagradionMatch и validateNagradionProtocol вызываются вплот
 
 Верификация: bun test 176 pass; форсаж 40 прогонов файла — 0
 падений; typecheck 0; eslint 0. МИГРАЦИЙ НЕТ.
+
+## Task 74 — 2026-12-08 · v1.0.71 feedback71: типографика по шкале FlashScore
+
+Стейдж: UX/design (v1.0.71) · base: cifix70 (a13f3ba) · МИГРАЦИЙ НЕТ.
+Сессия: main был на v1.0.70 (история уцелела, поверх — платформенный
+бэкап-коммит 291ec8b с бандлами public/download; оставлен как есть).
+
+Фидбек юзера: «в нашем проекте шрифты кажутся увеличенными. Посмотри
+стили шрифты у flashscore и необходимо взять за основу их для нашего
+проекта» + прислан CSS .brand--flashscore (полная типографическая
+шкала) и пример строки матча.
+
+Аудит: явные кегли компонентов уже совпадали со шкалой FS (11/12/13/22
+из v1.0.36), но ИМЕНОВАННАЯ шкала Tailwind осталась дефолтной и
+раздутой: body 16px, text-sm 14/20, base 16/24, lg 18/28, xl 20/28,
+2xl 24/32, 3xl 30/36. Против FS: body 13/400, simple-text 13–18,
+caption 10–12, overline 11–13, scores-heading 14–22/700, счёт —
+моношрифт FS_Numbers (score01 46 … score04 20), веса только 400/700.
+
+Фикс — переградуировка токенов @theme в globals.css под канон FS:
+  xs 12/14 (было 12/16), sm 13/16 (было 14/20), base 14/18 (16/24),
+  lg 16/20 (18/28), xl 18/24 (20/28), 2xl 20/24 (24/32 — FS
+  scores-heading-02), 3xl 22/28 (30/36 — scores-heading-01, h1),
+  4xl 26/34 (36/40), 5xl 32/42 (48/48).
+body — 13px/16px (как .brand--flashscore body). Spacing не задет
+(утилиты отступов считаются от html 16px, не от body).
+Точечные правки, чтобы ключевые поверхности не «сдулись» вместе со
+шкалой (директива FS-метрик v1.0.36 «статы 18px/700» сохранена):
+  • MatchPage герой: имена команд text-sm→text-base (теперь 14/18/700
+    = FS scores-heading-05), HeroScore text-base→text-2xl font-mono
+    (20/24/700 Geist Mono = FS score04, аналог FS_Numbers), в строке
+    HeroTeamRow цифра — 16px mono;
+  • StatTile (визуалс): text-lg→text-xl (18/24/700 — как было по
+    директиве, в новой шкале это text-xl);
+  • h2h-сводка (MatchPage) и scorebox RightRail: цифры text-lg→
+    text-xl 18/24;
+  • StadiumPage h1: text-2xl font-black → text-3xl font-bold (22/700
+    = scores-heading-01; вес 900 не используется шкалой FS);
+  • 404/500 ((site)/not-found, error): h1 22/700, бейдж 20 mono;
+  • ProtocolEditor (админка): счёт text-3xl→text-4xl (26px = FS
+    score03, был 30px).
+Грабли по ходу: в комментарии globals.css «p-*/gap-*» содержало
+последовательность «*/» — преждевременно закрывала CSS-комментарий и
+валила PostCSS («Unknown word html»). Переписано без звёздочек.
+
+Верификация: typecheck 0; eslint 0; bun test 176 pass / 0 fail;
+браузерная приёмка v1.0.71 (замеры computed-стилей): body 13px/16px,
+text-xs=12/15, text-sm=13/16, h1 лиги 22px/700, герой матча — имена
+14px/700 Onest, счёт 20px/700 Geist Mono; 375px — главная, лига и
+матч без горизонтального переполнения; build-ошибок нет; home/admin
+HTTP 200. МИГРАЦИЙ НЕТ.

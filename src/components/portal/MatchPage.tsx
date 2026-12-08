@@ -315,18 +315,19 @@ function HeroTeamRow({
   return (
     <button className="flex w-full items-center gap-2.5 text-left" onClick={() => navigate(`/team/${teamId}`)}>
       <Crest name={name} id={teamId} logoUrl={logoUrl} size="xs" />
-      <span className={cn("min-w-0 flex-1 break-words text-sm font-semibold", status === "LIVE" || win ? "text-ink" : "text-ink2")}>{name}</span>
-      {digit != null && <span className={cn("shrink-0 tabular text-base font-bold", color)}>{digit}</span>}
+      <span className={cn("min-w-0 flex-1 break-words text-base font-bold leading-[18px]", status === "LIVE" || win ? "text-ink" : "text-ink2")}>{name}</span>
+      {digit != null && <span className={cn("shrink-0 font-mono text-lg font-bold tabular leading-[24px]", color)}>{digit}</span>}
     </button>
   );
 }
 
-/** Этаж счёта десктоп-гридa (Р-17): 16px/700, вправо; отдельная
- *  колонка «два этажа счёта», выровненная со строками команд. */
+/** Этаж счёта десктоп-гридa (Р-17): FS score04 — 20px моноширинный
+ *  Geist Mono (аналог FS_Numbers), 700; вправо; отдельная колонка
+ *  «два этажа счёта», выровненная со строками команд. */
 function HeroScore({ digit, status, win }: { digit: number | null; status: string; win: boolean }) {
   const color = status === "LIVE" ? "text-live" : digit === null ? "text-ink3" : win ? "text-gold" : "text-ink2";
   return (
-    <span className={cn("tabular text-right text-base font-bold leading-tight", color)}>
+    <span className={cn("font-mono text-2xl font-bold tabular leading-[24px]", color)}>
       {digit ?? "—"}
     </span>
   );
@@ -615,15 +616,15 @@ function PreviewTab({ m, standings, h2h, missing, signals, insights }: {
           <>
             <div className="grid grid-cols-3 gap-2">
               <div className="rounded-lg bg-ok/10 px-3 py-2 text-center">
-                <p className="tabular text-lg font-bold text-ok">{h2h.summary.homeWins}</p>
+                <p className="tabular text-xl font-bold leading-[24px] text-ok">{h2h.summary.homeWins}</p>
                 <p className="break-words text-[11px] font-medium uppercase tracking-[0.6px] text-ink3">победы · {m.homeTeam.name}</p>
               </div>
               <div className="rounded-lg bg-s2 px-3 py-2 text-center">
-                <p className="tabular text-lg font-bold text-ink">{h2h.summary.draws}</p>
+                <p className="tabular text-xl font-bold leading-[24px] text-ink">{h2h.summary.draws}</p>
                 <p className="text-[11px] font-medium uppercase tracking-[0.6px] text-ink3">ничьи</p>
               </div>
               <div className="rounded-lg bg-live/10 px-3 py-2 text-center">
-                <p className="tabular text-lg font-bold text-live">{h2h.summary.awayWins}</p>
+                <p className="tabular text-xl font-bold leading-[24px] text-live">{h2h.summary.awayWins}</p>
                 <p className="break-words text-[11px] font-medium uppercase tracking-[0.6px] text-ink3">победы · {m.awayTeam.name}</p>
               </div>
             </div>
