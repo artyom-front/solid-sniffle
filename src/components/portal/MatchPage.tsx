@@ -424,18 +424,18 @@ function PreviewTab({ m, standings, h2h, missing, signals, insights }: {
 
   return (
     <div className="space-y-3 p-3 sm:p-4">
-      {/* ---------- Дата, стадион, турнир (Р-19 → фидбек 2026-10-06):
-          каждая секция — ТРИ строки: [иконка + лейбл 10px UPPERCASE
-          серый] → [значение 15px/700 белым] → [подстрока 12px]. Дата —
-          ЦИФРАМИ (06.10.26), время — отдельной строкой (10:42 МСК).
-          Десктоп ≥768px: 3 секции в ряд; мобильный: 3 блока друг под
-          другом — всё коротко и с новой строки. ---------- */}
+      {/* ---------- Дата, стадион, турнир (Р-19 → фидбек 2026-10-06 →
+          v1.0.68 feedback68): каждая секция — ТРИ строки: [иконка +
+          лейбл 10px UPPERCASE серый] → [значение 12px/700 белым] →
+          [подстрока 12px]. Дата — ЦИФРАМИ (06.10.26), время — отдельной
+          строкой (10:42 МСК). Десктоп ≥768px: 3 секции в ряд; мобильный:
+          3 блока друг под другом — всё коротко и с новой строки. ---------- */}
       <div className="grid grid-cols-1 overflow-hidden rounded-lg border border-sline/50 bg-s2/30 min-[768px]:grid-cols-3">
         <div className="flex flex-col justify-center gap-0.5 border-b border-sline/60 px-3 py-2.5 min-[768px]:border-b-0 min-[768px]:border-r">
           <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.6px] text-ink3">
             <CalendarDays className="h-3.5 w-3.5 shrink-0" /> Начало
           </p>
-          <p className="tabular text-[15px] font-bold leading-tight text-ink">{fmtShortDate(m.kickoff)}</p>
+          <p className="tabular text-xs font-bold leading-tight text-ink">{fmtShortDate(m.kickoff)}</p>
           <p className="tabular text-xs text-ink2">{timeStr} МСК</p>
         </div>
         <div className="flex flex-col justify-center gap-0.5 border-b border-sline/60 px-3 py-2.5 min-[768px]:border-b-0 min-[768px]:border-r">
@@ -444,11 +444,11 @@ function PreviewTab({ m, standings, h2h, missing, signals, insights }: {
           </p>
           {m.stadium ? (
             <button className="block min-w-0 text-left" onClick={() => navigate(`/stadium/${m.stadium!.id}`)}>
-              <span className="block min-w-0 break-words text-[15px] font-bold leading-tight text-ink hover:text-gold">{m.stadium.name}</span>
+              <span className="block min-w-0 break-words text-xs font-bold leading-tight text-ink hover:text-gold">{m.stadium.name}</span>
               {m.stadium.city && <span className="block break-words text-xs text-ink2">{m.stadium.city}</span>}
             </button>
           ) : (
-            <p className="text-[15px] font-bold text-ink3">не указан</p>
+            <p className="text-xs font-bold text-ink3">не указан</p>
           )}
         </div>
         <div className="flex flex-col justify-center gap-0.5 px-3 py-2.5">
@@ -456,7 +456,7 @@ function PreviewTab({ m, standings, h2h, missing, signals, insights }: {
             <Layers className="h-3.5 w-3.5 shrink-0" /> Турнир
           </p>
           <button className="block min-w-0 text-left" onClick={() => navigate(`/league/${m.league.id}`)}>
-            <span className="block min-w-0 break-words text-[15px] font-bold leading-tight text-ink hover:text-gold">
+            <span className="block min-w-0 break-words text-xs font-bold leading-tight text-ink hover:text-gold">
               {m.isFriendly ? "Товарищеский матч" : m.league.name}
             </span>
             {!m.isFriendly && (m.round || m.season?.name) && (

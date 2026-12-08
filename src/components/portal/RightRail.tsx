@@ -22,6 +22,7 @@ import type { BannerDTO, MatchDTO, MatchDayDTO, OverviewDTO, PlayerStatRowDTO, S
 import { FORMAT_LABELS } from "@/lib/labels";
 import { matchScore } from "./ui-bits";
 import { AdSlot, initials } from "./visuals";
+import { BallIcon } from "./EventIcons";
 
 interface Props {
   overview: OverviewDTO | null;
@@ -266,6 +267,17 @@ function StandingsRail({ overview, version }: { overview: OverviewDTO | null; ve
         </div>
       )}
       {data && rows.length === 0 && <p className="py-5 text-center text-xs text-ink3">Нет данных</p>}
+      {/* v1.0.68 (feedback68): заголовок колонок М/О — раньше были две
+          безымянные цифры, было непонятно что есть что; команды — белым
+          (text-ink), как основные названия по всему клиенту */}
+      {data && rows.length > 0 && (
+        <div className="flex items-center gap-2 border-b border-sline/40 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-ink3">
+          <span className="w-4 shrink-0" />
+          <span className="min-w-0 flex-1" />
+          <span className="shrink-0 text-center" title="Матчи">М</span>
+          <span className="w-7 shrink-0 text-right" title="Очки">О</span>
+        </div>
+      )}
       {data &&
         rows.map((r) => (
           <button
@@ -281,9 +293,9 @@ function StandingsRail({ overview, version }: { overview: OverviewDTO | null; ve
             >
               {r.position}
             </span>
-            <span className="min-w-0 flex-1 break-words text-[13px] font-medium text-ink2">{r.teamName}</span>
-            <span className="shrink-0 tabular text-xs text-ink3">{r.games}</span>
-            <span className="w-7 shrink-0 text-right tabular text-xs font-bold text-ink">{r.points}</span>
+            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink" title={r.teamName}>{r.teamName}</span>
+            <span className="w-4 shrink-0 text-center tabular text-xs text-ink3" title="Матчи">{r.games}</span>
+            <span className="w-7 shrink-0 text-right tabular text-xs font-bold text-ink" title="Очки">{r.points}</span>
           </button>
         ))}
       {data && selectedLeague && rows.length > 0 && (
@@ -370,11 +382,11 @@ function TopPlayersWidget({ overview, version }: { overview: OverviewDTO | null;
           onClick={() => navigate(`/player/${p.personId}`)}
           className="flex w-full items-center gap-2.5 border-b border-sline/40 px-3 py-2 text-left hover:bg-s2/60"
         >
-          <span className={cn(
-            "flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-[11px] font-bold",
-            i === 0 ? "bg-gold text-goldink" : "bg-s2 text-ink2"
-          )}>
-            {i + 1}
+          {/* v1.0.68 (feedback68): место в рейтинге — футбольный мяч
+              (жёлтый у лидера), а не безликий кружок с цифрой; номер —
+              рядом мелким */}
+          <span className={cn("flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full", i === 0 ? "bg-gold/15" : "bg-s2")}>
+            <BallIcon className={cn("h-3.5 w-3.5", i === 0 ? "text-gold" : "text-ink3")} />
           </span>
           {/* аватар: слот 24×24 всегда — фото появится, размер строки не изменится */}
           <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full border border-sline bg-s2">
@@ -385,8 +397,8 @@ function TopPlayersWidget({ overview, version }: { overview: OverviewDTO | null;
             )}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block break-words text-[13px] font-semibold text-ink">{p.name}</span>
-            <span className="block break-words text-xs text-ink3">{p.teamName}</span>
+            <span className="block truncate text-[13px] font-semibold text-ink" title={p.name}>{p.name}</span>
+            <span className="block truncate text-xs text-ink3" title={p.teamName}>{p.teamName}</span>
           </span>
           <span className="tabular text-sm font-bold text-gold">{v}</span>
         </button>
@@ -403,11 +415,13 @@ function TopPlayersWidget({ overview, version }: { overview: OverviewDTO | null;
   );
 }
 
-/** Карточка «Прямо сейчас» / «Самый результативный» (Р-16): заголовок
+/** Карточка «Прямо сейчас» / «Самой результативный» (Р-16): заголовок
  *  11px UPPERCASE (красный — live, жёлтый — результативный) + индикатор
- *  справа («● 90+»); строка матча: команда 13px | счёт-бейдж 12px/700
- *  жёлтый | команда 13px; мета «N-й тур · 29 сент. · Стадион» 11px
- *  серым одной строкой с переносом по словам. Высота карточки ≤110px. */
+ *  справа («● 90+»); строка матча: команда 12px | счёт-бейдж 12px/700
+ *  жёлтый | команда 12px; мета «N-й тур · 29 сент.» 11px серым.
+ *  v1.0.68 (feedback68): команды — В ОДНУ строку (12px, truncate,
+ *  полное имя в тултипе — вёрстка карточки не «едет» на длинных
+ *  названиях); стадион из меты убран — его смотрят на странице матча. */
 function FeaturedMatch({ match, kind }: { match: MatchDTO; kind: "hot" | "best" }) {
   const isHot = kind === "hot";
   const score = matchScore(match);
@@ -437,9 +451,10 @@ function FeaturedMatch({ match, kind }: { match: MatchDTO; kind: "hot" | "best" 
       <div className="px-3 py-2.5">
         {/* АДАПТИВ: мобайл (<sm) — команды друг под другом слева, счёт по
             цифре справа (бейдж «растворяется» через display:contents);
-            десктоп — «Хозяева [2:1] Гости» в одну строку, как было */}
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-[13px] font-normal text-ink sm:flex sm:items-center sm:justify-between sm:gap-2">
-          <span className="col-start-1 row-start-1 min-w-0 break-words sm:flex-1 sm:text-right">{match.homeTeam.name}</span>
+            десктоп — «Хозяева [2:1] Гости» в одну строку. Команды — в
+            одну строку с truncate (полное имя — в тултипе) */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-xs font-normal text-ink sm:flex sm:items-center sm:justify-between sm:gap-2">
+          <span className="col-start-1 row-start-1 min-w-0 truncate sm:flex-1 sm:text-right" title={match.homeTeam.name}>{match.homeTeam.name}</span>
           <span className="contents shrink-0 rounded-md bg-s2 px-2 py-0.5 text-xs font-bold tabular text-gold sm:flex sm:items-center sm:justify-center">
             {score ? (
               <>
@@ -456,13 +471,12 @@ function FeaturedMatch({ match, kind }: { match: MatchDTO; kind: "hot" | "best" 
               </span>
             )}
           </span>
-          <span className="col-start-1 row-start-2 min-w-0 break-words sm:flex-1">{match.awayTeam.name}</span>
+          <span className="col-start-1 row-start-2 min-w-0 truncate sm:flex-1" title={match.awayTeam.name}>{match.awayTeam.name}</span>
         </div>
         <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink3">
           <span>{match.round ? `${match.round}-й тур` : ""}</span>
           <span>·</span>
           <span>{dateStr}</span>
-          {match.stadium && <><span>·</span><span className="min-w-0 break-words">{match.stadium.name}</span></>}
         </p>
       </div>
     </button>

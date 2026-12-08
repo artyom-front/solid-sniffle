@@ -276,11 +276,13 @@ export default function MatchLineupsTab({ m }: { m: LineupsMatch }) {
       {/* v1.0.64 (Наградион): сноска «*» — игрок заявлен за ДРУГУЮ команду
           (сквозная заявка). Международная конвенция матчевых протоколов:
           сноска-звёздочка у имени + расшифровка под составом (на Наградионе
-          то же самое помечено буквой «ф») */}
+          то же самое помечено буквой «ф»). v1.0.68 (feedback68): показываем
+          только КОМАНДУ-источник — название внешнего турнира (ПЕНАЛЬТИ.РФ
+          и пр.) убрано, это сторонний сайт */}
       {m.lineups.some((l) => l.crossFromLabel) && (
         <p className="border-t border-sline/40 px-2 py-2 text-[10px] leading-snug text-ink3">
           * — игрок заявлен за другую команду (сквозная заявка):{" "}
-          {[...new Set(m.lineups.filter((l) => l.crossFromLabel).map((l) => l.crossFromLabel))].join("; ")}
+          {[...new Set(m.lineups.filter((l) => l.crossFromLabel).map((l) => (l.crossFromLabel ?? "").split(" · ")[0]))].join("; ")}
         </p>
       )}
     </div>
@@ -355,7 +357,7 @@ function PlayerCell({
           </span>
         )}
         {l.crossFromLabel && (
-          <span className="shrink-0 text-[11px] font-semibold text-ink3" title={l.crossFromLabel}>
+          <span className="shrink-0 text-[11px] font-semibold text-ink3" title={(l.crossFromLabel ?? "").split(" · ")[0]}>
             *
           </span>
         )}
