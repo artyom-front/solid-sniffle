@@ -11,7 +11,7 @@
 // bg #1A1F2E. Р-29: слот AD-INFEED — после каждых 2 групп лиг.
 
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Flame, Info, ListOrdered, MapPin, Snowflake, Star, Trophy, UserCog, UserX } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Flame, Info, ListOrdered, Snowflake, Star, Trophy, UserCog, UserX } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useFetch } from "./hooks";
 import { navigate, mskDay } from "./router";
@@ -352,12 +352,13 @@ function MatchRow({ m }: { m: LivescoreMatchDTO }) {
   const hot = m.status === "LIVE" ? "text-live" : m.status === "WALKOVER" ? "text-amber-400" : m.status === "COMPLETED" ? "text-ok" : null;
   const digit = (win: boolean, empty: boolean) =>
     hot ?? (empty ? "text-ink3" : win ? "text-ink" : "text-ink2");
-  // имя: вес 400 всегда (FS), bold — только у LIVE-матча
+  // имя (v1.0.68 feedback68): 12px (на размер меньше) и БЕЛЫМ всегда —
+  // тёмно-серые названия читались плохо; приоритет команды над свечением
   const nameCls = (win: boolean) =>
     cn(
-      "min-w-0 break-words text-[13px] leading-[18px]",
+      "min-w-0 break-words text-xs leading-[18px]",
       m.status === "LIVE" && "font-semibold",
-      m.status === "LIVE" ? "text-ink" : win ? "text-ink" : "text-ink2"
+      "text-ink"
     );
 
   return (
@@ -407,7 +408,7 @@ function MatchRow({ m }: { m: LivescoreMatchDTO }) {
             13px/700 tabular — «2:1» одним бейджем */}
         <span
           className={cn(
-            "flex shrink-0 items-center justify-center rounded-md bg-s2 px-2.5 py-1 tabular text-[13px] font-bold",
+            "flex shrink-0 items-center justify-center rounded-md bg-s2 px-2.5 py-1 tabular text-xs font-bold",
             hot ?? "text-ink"
           )}
           title="Счёт матча"
@@ -419,18 +420,11 @@ function MatchRow({ m }: { m: LivescoreMatchDTO }) {
           <span className={nameCls(!!score && score.away > score.home)}>{m.awayTeam.name}</span>
           <TeamSignals side={s?.away} />
         </span>
-        {/* важность / стадион — колонка 24px */}
+        {/* важность — колонка 24px. Стадион/судья УБРАНЫ с главной
+            (v1.0.68 feedback68): место проведения смотрят на странице
+            матча — сюда иконка MapPin больше не выводится */}
         <span className="flex items-center justify-end">
-          {important?.flag ? (
-            <Trophy className="h-4 w-4 text-gold" aria-label="Важный матч" />
-          ) : (
-            <span
-              className="text-ink3"
-              title={m.stadium ? `${m.stadium.name}${m.stadium.city ? `, ${m.stadium.city}` : ""}` : undefined}
-            >
-              <MapPin className="h-3.5 w-3.5" />
-            </span>
-          )}
+          {important?.flag && <Trophy className="h-4 w-4 text-gold" aria-label="Важный матч" />}
         </span>
       </div>
     </button>

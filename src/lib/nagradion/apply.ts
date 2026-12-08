@@ -636,9 +636,11 @@ async function runApply(
               isCaptain: p.captain,
               number,
               // v1.0.64: сквозная заявка (на Наградионе «ф») — международная
-              // метка «*» со сноской: «Из заявки {команда} · {турнир}»
+              // метка «*» со сноской «Из заявки {команда}». v1.0.68
+              // (feedback68): название внешнего турнира-источника
+              // (ПЕНАЛЬТИ.РФ и пр.) НЕ записываем — сторонний сайт
               crossFromLabel: p.crossRegistration
-                ? `Из заявки ${p.crossRegistration.sourceTeam} · ${p.crossRegistration.sourceTournament}`
+                ? `Из заявки ${p.crossRegistration.sourceTeam}`
                 : null,
             });
             resolvedPlayersByTeam[side].push({ personId, player: p });
