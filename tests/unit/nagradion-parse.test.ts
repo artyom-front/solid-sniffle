@@ -320,8 +320,19 @@ describe("сквозная заявка (ф) и валидация проток�
     expect(v.referees).toHaveLength(2);
     // сквозная заявка пережила пересборку
     expect(v.teams.home.players.find((x) => x.name === "Сергеев Павел")!.crossRegistration?.sourceTeam).toBe("ФК Чебоксары");
-    // fetchedAt присваивает сервер — значению клиента не доверяем
-    expect(v.fetchedAt).not.toBe(parsed.fetchedAt);
+    // fetchedAt присваивает сервер — значению клиента не доверяем.
+    // v1.0.70 (cifix): раньше assert был not.toBe(parsed.fetchedAt) —
+    // flaky на быстрых CI-машинах: parse и validate ставят ISO-время
+    // с точностью 1 мс, на быстром железе оба вызова попадают в одну
+    // миллисекунду → строки равны → тест падал (репро: 1999 из 2000
+    // подрядных new Date().toISOString() идентичны). Проверяем СМЫСЛ:
+    // сервер подменяет ЛЮБОЕ значение клиента (в т.ч. подделанное)
+    // на свежий валидный ISO-timestamp.
+    const hacked = JSON.parse(JSON.stringify(parsed));
+    hacked.fetchedAt = "1970-01-01T00:00:00.000Z"; // клиент подделал
+    const v2 = validateNagradionProtocol(hacked, parsed.url);
+    expect(v2.fetchedAt).not.toBe("1970-01-01T00:00:00.000Z");
+    expect(Number.isNaN(Date.parse(v.fetchedAt))).toBe(false); // и это валидная дата
   });
 
   test("валидация: должность, выбранная в превью (roleCode), проходит; мусорная — нет", () => {
