@@ -14,7 +14,7 @@
 // приходят из SSR и всегда одного размера.
 
 import { useMemo, useState } from "react";
-import { CalendarClock, Flame, ListOrdered, Target } from "lucide-react";
+import { CalendarClock, Flame, ListOrdered } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useFetch } from "./hooks";
 import { navigate } from "./router";
@@ -344,7 +344,9 @@ function TopPlayersWidget({ overview, version }: { overview: OverviewDTO | null;
   return (
     <div className="overflow-hidden rounded-lg border border-sline bg-s1">
       <div className="flex items-center gap-1.5 border-b border-sline/60 bg-s2/40 px-3 py-2.5">
-        <Target className="h-3.5 w-3.5 text-gold" />
+        {/* v1.0.69 (feedback69): иконка блока — футбольный мяч (раньше
+            lucide-target «мишень»); нумерация мест в списке — ВЕРНУТА */}
+        <BallIcon className="h-3.5 w-3.5 text-gold" />
         <p className="text-[11px] font-bold uppercase tracking-[0.6px] text-ink2">Топ игроков</p>
       </div>
       <div className="flex items-center gap-1 border-b border-sline/60 px-2 py-2">
@@ -382,11 +384,14 @@ function TopPlayersWidget({ overview, version }: { overview: OverviewDTO | null;
           onClick={() => navigate(`/player/${p.personId}`)}
           className="flex w-full items-center gap-2.5 border-b border-sline/40 px-3 py-2 text-left hover:bg-s2/60"
         >
-          {/* v1.0.68 (feedback68): место в рейтинге — футбольный мяч
-              (жёлтый у лидера), а не безликий кружок с цифрой; номер —
-              рядом мелким */}
-          <span className={cn("flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full", i === 0 ? "bg-gold/15" : "bg-s2")}>
-            <BallIcon className={cn("h-3.5 w-3.5", i === 0 ? "text-gold" : "text-ink3")} />
+          {/* v1.0.69 (feedback69): нумерация мест ВЕРНУНА (v1.0.68 по
+              ошибке заменила её мячом — мяч теперь только иконка блока);
+              лидер — золотой бейдж, как было до v1.0.68 */}
+          <span className={cn(
+            "flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-[11px] font-bold",
+            i === 0 ? "bg-gold text-goldink" : "bg-s2 text-ink2"
+          )}>
+            {i + 1}
           </span>
           {/* аватар: слот 24×24 всегда — фото появится, размер строки не изменится */}
           <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full border border-sline bg-s2">

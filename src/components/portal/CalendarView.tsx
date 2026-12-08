@@ -1,6 +1,9 @@
 "use client";
 
-// Календарь матчей: туры, статусы, стадион и судья.
+// Календарь матчей: туры, статусы, цвет цифр.
+//
+// v1.0.69 (feedback69): колонки стадиона и судьи убраны — эту информацию
+//   смотрят на странице матча; названиям команд отдано всё место.
 //
 // v1.0.67 (feedback67, золотой стандарт livescore-лент):
 //  • статусы — ЦВЕТОМ цифр, без слов: сыгран — зелёный, идёт — красный
@@ -10,11 +13,9 @@
 //  • заголовки туров — без даты («1-й тур»), шапка «Календарь матчей ·
 //    N матчей в сезоне» убрана (фильтры остались);
 //  • колонки ровные: счёт — в фиксированной колонке по центру блока
-//    команд (хозяева/гости — flex-1 с двух сторон), стадион и судья —
-//    фиксированные колонки с «—» вместо пустоты.
+//    команд (хозяева/гости — flex-1 с двух сторон).
 
 import { useState } from "react";
-import { MapPin, Flag } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useFetch } from "./hooks";
 import type { MatchDTO } from "./types";
@@ -136,22 +137,11 @@ export default function CalendarView({ seasonId, version, onOpenMatch }: { seaso
                     </span>
                     <span className="col-start-1 row-start-3 min-w-0 truncate text-ink2 md:flex-1">{m.awayTeam.name}</span>
                   </span>
-                  {/* стадион / судья — только десктоп; «—» вместо пустоты,
-                      чтобы колонка была ровной у всех строк */}
-                  <span
-                    className="hidden items-center gap-1 text-xs text-ink3 md:order-3 md:flex md:w-32 md:shrink-0"
-                    title={m.stadium ? `${m.stadium.name}${m.stadium.city ? `, ${m.stadium.city}` : ""}` : "Стадион не указан"}
-                  >
-                    <MapPin className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{m.stadium?.name ?? "—"}</span>
-                  </span>
-                  <span
-                    className="hidden items-center gap-1 text-xs text-ink3 md:order-4 md:flex md:w-32 md:shrink-0"
-                    title={m.referee ? `Главный судья: ${m.referee.name}` : "Судья не назначен"}
-                  >
-                    <Flag className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{m.referee?.name ?? "—"}</span>
-                  </span>
+                  {/* v1.0.69 (feedback69): колонки стадиона и судьи УБРАНЫ
+                      из календаря лиги — место проведения и судейскую
+                      бригаду смотрят на странице матча (как в правке
+                      главной v1.0.68); названиям команд освобождено
+                      ~256px — длинные имена больше не режутся */}
                 </button>
               );
             })}
