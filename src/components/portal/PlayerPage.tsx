@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { useFetch, fmtShortDate } from "./hooks";
 import { navigate } from "./router";
-import { EVENT_LABELS, SOURCE_LABELS, POSITION_LABELS } from "@/lib/labels";
+import { EVENT_LABELS, SOURCE_LABELS, POSITION_LABELS, OFFICIAL_ROLE_LABELS } from "@/lib/labels";
 import { LoadingBlock, PositionBadge, EmptyState } from "./ui-bits";
 import { EventIcon } from "./EventIcons";
 import { Avatar, Breadcrumbs, Crest, StatTile } from "./visuals";
@@ -30,9 +30,13 @@ interface PlayerDetail {
     isReferee: boolean;
     referee: {
       matches: number; yellowAvg: number; redAvg: number; penaltyAvg: number;
+      yellowTotal: number; redTotal: number; penaltyTotal: number;
       avgRating: number | null; ratingsCount: number; debut: string | null;
       byLeague: { league: string; matches: number; yellowAvg: number; redAvg: number; avgRating: number | null }[];
       matchList: { id: string; kickoff: string; home: string; away: string; status: string; league: string; homeScore: number | null; awayScore: number | null }[];
+      /** v1.0.74 (feedback74): матчи в прочих ролях бригады —
+       *  ASSISTANT_REFEREE / INSPECTOR / VAR / … из MatchOfficial */
+      asOfficials: { role: string; matches: number }[];
     } | null;
     coach: {
       seasons: {
@@ -185,7 +189,7 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
             <Avatar name={p.name} id={p.id} size="xl" />
           )}
           <div className="min-w-0 flex-1">
-            <h1 className="flex flex-wrap items-center gap-2 text-[22px] font-bold leading-tight text-ink">
+            <h1 className="flex flex-wrap items-center gap-2 text-sm font-bold leading-tight text-ink">
               {p.name}
               <PositionBadge position={p.position} />
             </h1>
@@ -246,10 +250,16 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
         )}
         {career.games === 0 && isRef && p.referee && (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(96px,1fr))] gap-2 border-t border-sline/60 px-4 py-3">
-            <StatTile value={p.referee.matches} label="матчи" accent />
-            <StatTile value={p.referee.yellowAvg} label="ЖК/матч" />
-            <StatTile value={p.referee.redAvg} label="КК/матч" />
-            <StatTile value={p.referee.penaltyAvg} label="Пен./матч" />
+            <StatTile value={p.referee.matches} label="главным" accent />
+            <StatTile value={p.referee.yellowTotal} label="ЖК" />
+            <StatTile value={p.referee.redTotal} label="КК" />
+            <StatTile value={p.referee.penaltyTotal} label="пенальти" />
+            {p.referee.asOfficials
+              .filter((o) => o.role !== "REFEREE")
+              .slice(0, 3)
+              .map((o) => (
+                <StatTile key={o.role} value={o.matches} label={OFFICIAL_ROLE_LABELS[o.role] ?? o.role} />
+              ))}
           </div>
         )}
       </div>
@@ -268,7 +278,7 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
               key={t.id}
               onClick={() => setTab(t.id)}
               className={cn(
-                "relative shrink-0 px-4 py-2.5 text-[13px] font-semibold transition-colors",
+                "relative shrink-0 px-4 py-2.5 text-sm font-semibold transition-colors",
                 tab === t.id ? "text-gold" : "text-ink2 hover:text-ink"
               )}
             >
@@ -282,20 +292,42 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
         {/* ---- Карьера: заявки/трансферы (игроки и тренеры) + судейская карьера (судьи) ---- */}
         {tab === "career" && (
           <div className="p-4">
-            {/* Судейская карьера — самостоятельная, к клубам отношения не имеет */}
+            {/* Судейская карьера — самостоятельная, к клубам отношения не имеет.
+                v1.0.74 (feedback74): статистика с уточнением ролей — «главным»
+                с абсолютными ЖК/КК/пен, и ОТДЕЛЬНО матчи в прочих ролях бригады
+                (помощник, инспектор, VAR…): раньше ассистентские матчи
+                не попадали в зачёт вовсе. */}
             {isRef && p.referee && (
               <div className={cn("rounded-xl border border-sline/50 p-3", hasReg && "mb-4")}>
                 <p className="mb-3 flex items-center gap-1.5 text-sm font-bold text-ink"><Flag className="h-4 w-4 text-gold" /> Судейская карьера</p>
+                {/* главным: матчи + абсолютные показатели */}
+                <p className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-[0.6px] text-ink3">Главным судьёй</p>
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(96px,1fr))] gap-2 text-center">
                   {[
-                    ["Матчи", p.referee.matches],
+                    ["Матчи", p.referee.matches, true],
+                    ["ЖК", p.referee.yellowTotal],
+                    ["КК", p.referee.redTotal],
+                    ["Пенальти", p.referee.penaltyTotal],
                     ["ЖК/матч", p.referee.yellowAvg],
                     ["КК/матч", p.referee.redAvg],
-                    ["Пен./матч", p.referee.penaltyAvg],
-                  ].map(([label, value]) => (
-                    <StatTile key={label as string} value={value as string} label={label as string} />
+                  ].map(([label, value, accent]) => (
+                    <StatTile key={label as string} value={value as string} label={label as string} accent={!!accent} />
                   ))}
                 </div>
+
+                {/* прочие роли бригады: каждая — отдельной строкой-плиткой */}
+                {p.referee.asOfficials.filter((o) => o.role !== "REFEREE").length > 0 && (
+                  <>
+                    <p className="mb-1.5 mt-3 px-1 text-[11px] font-bold uppercase tracking-[0.6px] text-ink3">В бригаде</p>
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(96px,1fr))] gap-2 text-center">
+                      {p.referee.asOfficials
+                        .filter((o) => o.role !== "REFEREE")
+                        .map((o) => (
+                          <StatTile key={o.role} value={o.matches} label={OFFICIAL_ROLE_LABELS[o.role] ?? o.role} />
+                        ))}
+                    </div>
+                  </>
+                )}
 
                 {/* Разбивка по лигам (Р-06): без min-width и горизонтального
                     скролла — ячейки переносятся по словам */}
@@ -456,7 +488,7 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
           <div className="p-3">
             {p.statsBySeason.length > 0 ? (
               <>
-                <table className="w-full text-[13px] max-sm:text-xs">
+                <table className="w-full text-sm max-sm:text-xs">
                   <thead className="hidden border-b border-sline/60 text-[11px] uppercase tracking-[0.6px] text-ink3 min-[480px]:table-header-group">
                     <tr>
                       <th className="px-2 py-2 text-left font-semibold">Команда</th>
@@ -478,9 +510,9 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
                           <div className="flex items-center gap-2">
                             <button className="flex min-w-0 items-center gap-2 text-left" onClick={() => navigate(`/team/${s.team.id}`)}>
                               <Crest name={s.team.name} id={s.team.id} logoUrl={s.team.logoUrl} size="xxs" />
-                              <span className="min-w-0 break-words text-[13px] font-medium text-ink hover:text-gold">{s.team.name}</span>
+                              <span className="min-w-0 break-words text-sm font-medium text-ink hover:text-gold">{s.team.name}</span>
                             </button>
-                            <span className="ml-auto flex shrink-0 items-center gap-2.5 tabular text-[13px] text-ink3 min-[480px]:hidden">
+                            <span className="ml-auto flex shrink-0 items-center gap-2.5 tabular text-sm text-ink3 min-[480px]:hidden">
                               <span><b className="font-bold text-ink">{s.stats.games}</b> И</span>
                               <span><b className="font-bold text-gold">{s.stats.goals}</b> Г</span>
                               <span><b className="font-bold text-ink">{s.stats.assists}</b> П</span>
@@ -497,7 +529,7 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
                           </p>
                         </td>
                         <td className="hidden px-2 py-2.5 min-[480px]:table-cell">
-                          <span className="block break-words text-[13px] text-ink">{s.season.league}</span>
+                          <span className="block break-words text-sm text-ink">{s.season.league}</span>
                           <span className="block text-xs text-ink3">{s.season.name}</span>
                         </td>
                         <td className="hidden px-2 py-2.5 text-center tabular text-ink min-[480px]:table-cell">{s.stats.games}</td>

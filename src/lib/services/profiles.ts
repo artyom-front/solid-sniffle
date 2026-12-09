@@ -513,8 +513,20 @@ export async function getPlayerProfile(id: string) {
     { matches: 0, wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0 }
   );
 
-  // Судейская карьера (PRD §4: человек может быть игроком И судьёй)
-  let referee: { matches: number; yellowAvg: number; redAvg: number; penaltyAvg: number; avgRating: number | null; ratingsCount: number; debut: string | null; byLeague: { league: string; matches: number; yellowAvg: number; redAvg: number; avgRating: number | null }[]; matchList: { id: string; kickoff: string; home: string; away: string; status: string; league: string; homeScore: number | null; awayScore: number | null }[] } | null = null;
+  // Судейская карьера (PRD §4: человек может быть игроком И судьёй).
+  // v1.0.74 (feedback74): (а) абсолютные ЖК/КК/пен за все матчи главным;
+  // (б) asOfficials — матчи в КАЖДОЙ роли бригады (помощник, резервный,
+  // VAR, AVAR, инспектор, делегат, врач) из MatchOfficial: раньше матчи
+  // ассистентом не попадали в статистику вовсе — «отсудил ассистентом,
+  // а статистики нет».
+  let referee: {
+    matches: number; yellowAvg: number; redAvg: number; penaltyAvg: number;
+    yellowTotal: number; redTotal: number; penaltyTotal: number;
+    avgRating: number | null; ratingsCount: number; debut: string | null;
+    byLeague: { league: string; matches: number; yellowAvg: number; redAvg: number; avgRating: number | null }[];
+    matchList: { id: string; kickoff: string; home: string; away: string; status: string; league: string; homeScore: number | null; awayScore: number | null }[];
+    asOfficials: { role: string; matches: number }[];
+  } | null = null;
   if (person.isReferee) {
     const refRow = (await refereeStats()).find((r) => r.personId === id) ?? null;
     const refMatches = await db.match.findMany({
@@ -522,6 +534,21 @@ export async function getPlayerProfile(id: string) {
       include: { homeTeam: true, awayTeam: true, events: true, ratings: true, stage: { include: { season: { include: { league: true } } } } },
       orderBy: { kickoff: "desc" },
     });
+    // v1.0.74: бригадные роли — все записи MatchOfficial этого человека,
+    // сгруппированные по роли (не только «главный»)
+    const officialRows = await db.matchOfficial.findMany({
+      where: { personId: id },
+      select: { role: true, match: { select: { status: true } } },
+    });
+    const roleOrder = ["REFEREE", "ASSISTANT_REFEREE", "FOURTH_OFFICIAL", "VAR", "AVAR", "INSPECTOR", "DELEGATE", "DOCTOR"];
+    const asOfficialsMap = new Map<string, number>();
+    for (const o of officialRows) {
+      if (o.match.status !== "COMPLETED" && o.match.status !== "WALKOVER") continue;
+      asOfficialsMap.set(o.role, (asOfficialsMap.get(o.role) ?? 0) + 1);
+    }
+    const asOfficials = [...asOfficialsMap.entries()]
+      .sort((a, b) => roleOrder.indexOf(a[0]) - roleOrder.indexOf(b[0]) || b[1] - a[1])
+      .map(([role, matches]) => ({ role, matches }));
     // разбивка по лигам: полная история, а не только последние 30
     const byLeagueMap = new Map<string, { league: string; matches: number; yellows: number; reds: number; ratings: number[] }>();
     for (const m of refMatches) {
@@ -535,11 +562,19 @@ export async function getPlayerProfile(id: string) {
       v.ratings.push(...m.ratings.map((r) => r.rating));
     }
     const debuts = refMatches.length ? refMatches[refMatches.length - 1].kickoff.toISOString() : null;
+    // v1.0.74: абсолютные ЖК/КК/пен за все завершённые матчи главным
+    const completedAsMain = refMatches.filter((m) => m.status === "COMPLETED");
+    const yellowTotal = completedAsMain.reduce((a, m) => a + m.events.filter((e) => e.type === "YELLOW_CARD").length, 0);
+    const redTotal = completedAsMain.reduce((a, m) => a + m.events.filter((e) => e.type === "RED_CARD").length, 0);
+    const penaltyTotal = completedAsMain.reduce((a, m) => a + m.events.filter((e) => e.type === "PENALTY").length, 0);
     referee = {
       matches: refRow?.matches ?? 0,
       yellowAvg: refRow?.yellowAvg ?? 0,
       redAvg: refRow?.redAvg ?? 0,
       penaltyAvg: refRow?.penaltyAvg ?? 0,
+      yellowTotal,
+      redTotal,
+      penaltyTotal,
       avgRating: refRow?.avgRating ?? null,
       ratingsCount: refRow?.ratingsCount ?? 0,
       debut: debuts,
@@ -556,6 +591,7 @@ export async function getPlayerProfile(id: string) {
         league: m.stage?.season.league.name ?? "Товарищеские матчи",
         homeScore: m.homeScore, awayScore: m.awayScore,
       })),
+      asOfficials,
     };
   }
 

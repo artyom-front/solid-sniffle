@@ -6,7 +6,7 @@ import { Info } from "lucide-react";
 import { useFetch } from "./hooks";
 import { navigate } from "./router";
 import type { StandingRowDTO } from "./types";
-import { LoadingBlock, ErrorBlock, FormBadges, EmptyState } from "./ui-bits";
+import { LoadingBlock, ErrorBlock, EmptyState } from "./ui-bits";
 import { Crest } from "./visuals";
 
 interface StandingsResponse {
@@ -43,14 +43,12 @@ export default function StandingsView({ seasonId, version }: { seasonId: string;
           <p className="text-[13px] font-bold text-ink">Турнирная таблица</p>
           <p className="text-xs text-ink3">{data.season.league.name} {data.season.name ? ` — ${data.season.name}` : ""}</p>
         </div>
-        {/* Таблица (Р-28): колонки [# | команда 1fr | И | В | Н | П |
-            РМ | О], заголовок 11px UPPERCASE серый, строки 36px, топ-3 —
-            номер жёлтым, очки 13px/700, разделители 1px.
-            v1.0.72 (feedback72): БЕЗ второй строки В-Н-П под командой —
-            и на мобиле настоящие колонки с подписями. <480px: И/РМ/О
-            (short: М = матчи, Р = разница голов, О = очки); ≥480px:
-            полные И В Н П РМ О; ≥768px: + Дисц. и Форма. Основное —
-            белым (ink), второстепенное — ink2/ink3. БЕЗ скролла. */}
+        {/* Таблица (v1.0.74, feedback74): компактные колонки —
+            [# | команда 1fr | М | Г (забито:пропущено) | О]; было 9
+            колонок (И/В/Н/П/РМ + дубль М) — «слишком много столбцов».
+            Заголовок 11px UPPERCASE серый, строки 36px, топ-3 —
+            номер жёлтым, очки — золотые 12px/700. Основное — белым
+            (ink), второстепенное — ink2/ink3. БЕЗ скролла. */}
         {/* v1.0.54: предварительная таблица (0 матчей) — все заявленные
           команды с нулями; если команд нет вовсе — понятная заглушка */}
       {rows.length === 0 ? (
@@ -58,23 +56,14 @@ export default function StandingsView({ seasonId, version }: { seasonId: string;
           В сезоне пока нет команд с заявками — зарегистрируйте игроков или добавьте матчи
         </div>
       ) : (
-      <table className="w-full text-xs min-[480px]:text-[13px]">
-          {/* v1.0.72: thead виден ВСЕГДА (и на мобиле) — у колонок есть
-              подписи; <480px короткие М/Р/О, ≥480px полные */}
+      <table className="w-full text-sm">
           <thead className="border-b border-sline/60 text-[11px] uppercase tracking-[0.6px] text-ink3">
             <tr>
               <th className="w-6 px-1 py-2 text-center font-semibold">#</th>
               <th className="px-2 py-2 text-left font-semibold">Команда</th>
-              <th className="w-9 px-1 py-2 text-center font-semibold min-[480px]:hidden" title="Матчи">М</th>
-              <th className="w-10 px-1 py-2 text-center font-semibold" title="Игры">И</th>
-              <th className="w-10 px-1 py-2 text-center font-semibold" title="Победы">В</th>
-              <th className="w-10 px-1 py-2 text-center font-semibold" title="Ничьи">Н</th>
-              <th className="w-10 px-1 py-2 text-center font-semibold" title="Поражения">П</th>
-              <th className="w-9 px-1 py-2 text-center font-semibold min-[480px]:hidden" title="Разница мячей">Р</th>
-              <th className="w-10 px-1 py-2 text-center font-semibold" title="Разница мячей">РМ</th>
-              <th className="w-10 px-1 py-2 text-center font-semibold" title="Очки">О</th>
-              <th className="hidden w-24 px-1 py-2 text-center font-semibold min-[768px]:table-cell" title="Жёлтые/красные карточки">Дисц.</th>
-              <th className="hidden w-28 px-1 py-2 text-center font-semibold min-[768px]:table-cell" title="Последние 5 матчей">Форма</th>
+              <th className="w-9 px-1 py-2 text-center font-semibold" title="Матчи">М</th>
+              <th className="w-14 px-1 py-2 text-center font-semibold" title="Забито : пропущено">Г</th>
+              <th className="w-10 px-1.5 py-2 text-center font-semibold" title="Очки">О</th>
             </tr>
           </thead>
           <tbody>
@@ -101,32 +90,26 @@ export default function StandingsView({ seasonId, version }: { seasonId: string;
                     </span>
                   </span>
                 </td>
-                {/* мобайл (<480px): короткие колонки М / Р / О */}
-                <td className="px-1 text-center tabular text-ink min-[480px]:hidden">{r.games}</td>
+                {/* сыгранные матчи — важное, белым */}
                 <td className="px-1 text-center tabular text-ink">{r.games}</td>
-                <td className="hidden px-1 text-center tabular text-ink2 min-[480px]:table-cell">{r.wins}</td>
-                <td className="hidden px-1 text-center tabular text-ink2 min-[480px]:table-cell">{r.draws}</td>
-                <td className="hidden px-1 text-center tabular text-ink2 min-[480px]:table-cell">{r.losses}</td>
-                <td className="px-1 text-center tabular text-ink2 min-[480px]:hidden" title={`Забито ${r.goalsFor} : пропущено ${r.goalsAgainst}`}>
-                  {r.goalDiff > 0 ? `+${r.goalDiff}` : r.goalDiff}
-                </td>
-                <td className="hidden px-1 text-center tabular text-ink2 min-[480px]:table-cell" title={`Забито ${r.goalsFor} : пропущено ${r.goalsAgainst}`}>
-                  {r.goalDiff > 0 ? `+${r.goalDiff}` : r.goalDiff}
+                {/* мячи «забито:пропущено» (feedback74) — второстепенное,
+                    точное содержимое — в тултипе */}
+                <td className="px-1 text-center tabular text-ink2" title={`Забито ${r.goalsFor} : пропущено ${r.goalsAgainst}`}>
+                  {r.goalsFor}:{r.goalsAgainst}
                 </td>
                 <td className="px-1.5 text-center">
-                  <span className="tabular text-[13px] font-bold text-gold">{r.points}</span>
+                  <span className="tabular text-sm font-bold text-gold">{r.points}</span>
                 </td>
-                <td className="hidden px-1 text-center text-xs min-[768px]:table-cell">
-                  <span className="mr-1 rounded bg-amber-400/15 px-1.5 py-0.5 tabular text-amber-400">{r.yellowCards}</span>
-                  <span className="rounded bg-live/15 px-1.5 py-0.5 tabular text-live">{r.redCards}</span>
-                </td>
-                <td className="hidden px-1 min-[768px]:table-cell"><div className="flex justify-center"><FormBadges form={r.form} /></div></td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
       </div>
+
+      {/* легенда распределения мест: В/Н/П/РМ больше нет в таблице —
+          но порядок тай-брейков остаётся важным (feedback74 убрал
+          колонки, не регламент) */}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-lg border border-sline bg-s1 p-3 text-[13px] text-ink2">

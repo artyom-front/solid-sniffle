@@ -188,7 +188,7 @@ function StatCard({ sb }: { sb: StatBlockDTO }) {
       >
         <p className="text-[11px] font-bold uppercase tracking-[0.6px] text-gold/90">{sb.title}</p>
         {sb.value && (
-          <p className="tabular text-xl font-bold leading-[24px] text-ink">
+          <p className="tabular text-sm font-bold leading-4 text-ink">
             {sb.value}
             {sb.text && <span className="ml-1.5 font-sans text-xs font-semibold text-ink2">{sb.text}</span>}
           </p>

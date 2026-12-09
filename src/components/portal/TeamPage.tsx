@@ -108,7 +108,7 @@ export default function TeamPage({ teamId, version = 0, initial }: { teamId: str
             <Crest name={team.name} id={team.id} size="lg" className="rounded-lg" />
           )}
           <div className="min-w-[180px] flex-1">
-            <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[22px] font-bold leading-tight text-ink">
+            <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-bold leading-tight text-ink">
               <span className="break-words">{team.name}</span>
               <StreakMark streak={top?.streak} />
             </h1>

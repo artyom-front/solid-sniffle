@@ -126,3 +126,17 @@ export const POSITION_LABELS: Record<string, string> = {
   MF: "Полузащитник",
   FW: "Нападающий",
 };
+
+/** Короткие подписи ролей судейской бригады (v1.0.74, feedback74) —
+ *  для плиток «В бригаде» в судейской карьере профиля: компактные,
+ *  в родительном падеже («ассистентом», «инспектором»). */
+export const OFFICIAL_ROLE_LABELS: Record<string, string> = {
+  REFEREE: "Главным",
+  ASSISTANT_REFEREE: "Ассистентом",
+  FOURTH_OFFICIAL: "Резервным",
+  VAR: "VAR-судьёй",
+  AVAR: "Пом. VAR",
+  INSPECTOR: "Инспектором",
+  DELEGATE: "Делегатом",
+  DOCTOR: "Врачом",
+};

@@ -59,7 +59,7 @@ export default function LeaguePage({ leagueId, tab, overview, version }: Props) 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <FormatChip format={league.format} />
-              <h1 className="break-words text-[22px] font-bold leading-tight text-ink">{league.name}</h1>
+              <h1 className="break-words text-lg font-bold leading-tight text-ink">{league.name}</h1>
             </div>
           </div>
           {league.seasons.length > 1 && (
