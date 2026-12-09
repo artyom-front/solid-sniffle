@@ -398,28 +398,30 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
                   ))}
                 </div>
                 <div className="mt-3">
+                  {/* v1.0.75 (feedback75): столбец «Матчи» убран
+                      («Очки» не влезал на iPhone 16 — 393px);
+                      сезон — 11px серым БЕЗ капслока (UPPER ломал
+                      «Чемпионат Чувашской Республики Сезон 2026») */}
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="border-b border-sline/60 text-[11px] uppercase tracking-[0.6px] text-ink3">
+                      <tr className="border-b border-sline/60 text-[11px] font-medium text-ink3">
                         <th className="px-2 py-2 text-left font-semibold">Сезон</th>
                         <th className="px-2 py-2 text-left font-semibold">Команда</th>
-                        <th className="px-2 py-2 text-center font-semibold">Матчи</th>
-                        <th className="px-2 py-2 text-center font-semibold">В-Н-П</th>
+                        <th className="px-2 py-2 text-center font-semibold" title="Победы-ничьи-поражения">В-Н-П</th>
                         <th className="px-2 py-2 text-center font-semibold">Мячи</th>
-                        <th className="px-2 py-2 text-center font-semibold">Очки</th>
+                        <th className="w-10 px-1.5 py-2 text-center font-semibold" title="Очки">О</th>
                       </tr>
                     </thead>
                     <tbody>
                       {p.coach.seasons.map((s, i) => (
                         <tr key={i} className="border-b border-sline/40 last:border-b-0">
-                          <td className="break-words px-2 py-2 text-ink2">{s.season.league} {s.season.name}</td>
+                          <td className="break-words px-2 py-2 text-[11px] font-normal leading-tight text-ink3">{s.season.league} {s.season.name}</td>
                           <td className="break-words px-2 py-2">
                             <button className="font-medium text-ink hover:text-gold" onClick={() => navigate(`/team/${s.team.id}`)}>{s.team.name}</button>
                           </td>
-                          <td className="px-2 py-2 text-center tabular text-ink">{s.matches}</td>
                           <td className="px-2 py-2 text-center tabular text-ink2">{s.wins}-{s.draws}-{s.losses}</td>
                           <td className="px-2 py-2 text-center tabular text-ink2">{s.goalsFor}:{s.goalsAgainst}</td>
-                          <td className="px-2 py-2 text-center tabular font-bold text-gold">{s.points}</td>
+                          <td className="px-1.5 py-2 text-center tabular font-bold text-gold">{s.points}</td>
                         </tr>
                       ))}
                     </tbody>

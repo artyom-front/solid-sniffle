@@ -478,10 +478,15 @@ export default function SiteShell({ overview, banners, statBlocks, branding, chi
           </div>
         </div>
 
-        {/* ---------- Меню видов футбола (управляется из админки) ---------- */}
+        {/* ---------- Меню видов футбола (управляется из админки) ----------
+            v1.0.75 (feedback75): фолбэк ДО загрузки FormatNav был БЕЗ
+            overflow-x-auto — табы «Все виды | Футбол | 8×8 | 6×6 |
+            Мини-футбол» не переносились и на 393px (iPhone 16)
+            расширяли страницу до 410px — горизонтальный скролл всей
+            страницы. Теперь фолбэк скроллится внутри себя, как nav. */}
         <Suspense fallback={
           <nav className="h-[49px] border-t border-sline/60" aria-label="Виды футбола">
-            <div className={cn("mx-auto flex h-full w-full items-center gap-1 px-4", SITE_WIDTH)}>
+            <div className={cn("mx-auto flex h-full w-full items-center gap-1 overflow-x-auto px-4 scrollbar-none", SITE_WIDTH)}>
               <span className="shrink-0 px-4 py-3 text-sm text-ink3">Все виды</span>
               {formats.map((f) => (
                 <span key={f.code} className="shrink-0 px-4 py-3 text-sm text-ink3">{f.label}</span>

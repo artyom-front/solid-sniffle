@@ -619,18 +619,22 @@ function PreviewTab({ m, standings, h2h, missing, signals, insights }: {
           </p>
         ) : (
           <>
+            {/* v1.0.75 (feedback75): подписи плиток — 10px, БЕЗ капслока
+                (название команды в UPPER искажает «ФК Рубин-Ядринмолоко»);
+                длинные подписи — в две строки (слово «победы» + перенос
+                на имя) — leading-tight, чтобы обе строки влезали */}
             <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-lg bg-ok/10 px-3 py-2 text-center">
+              <div className="rounded-lg bg-ok/10 px-2 py-2 text-center">
                 <p className="tabular text-sm font-bold leading-4 text-ok">{h2h.summary.homeWins}</p>
-                <p className="break-words text-[11px] font-medium uppercase tracking-[0.6px] text-ink3">победы {m.homeTeam.name}</p>
+                <p className="text-[10px] font-medium leading-tight text-ink3">победы<br />{m.homeTeam.name}</p>
               </div>
-              <div className="rounded-lg bg-s2 px-3 py-2 text-center">
+              <div className="rounded-lg bg-s2 px-2 py-2 text-center">
                 <p className="tabular text-sm font-bold leading-4 text-ink">{h2h.summary.draws}</p>
-                <p className="text-[11px] font-medium uppercase tracking-[0.6px] text-ink3">ничьи</p>
+                <p className="text-[10px] font-medium leading-tight text-ink3">ничьи</p>
               </div>
-              <div className="rounded-lg bg-live/10 px-3 py-2 text-center">
+              <div className="rounded-lg bg-live/10 px-2 py-2 text-center">
                 <p className="tabular text-sm font-bold leading-4 text-live">{h2h.summary.awayWins}</p>
-                <p className="break-words text-[11px] font-medium uppercase tracking-[0.6px] text-ink3">победы {m.awayTeam.name}</p>
+                <p className="text-[10px] font-medium leading-tight text-ink3">победы<br />{m.awayTeam.name}</p>
               </div>
             </div>
             <div className="mt-2 space-y-1">
@@ -827,25 +831,20 @@ function TimelineTab({ m }: { m: NonNullable<MatchDetail["match"]> }) {
 function StandingsTab({ standings, homeId, awayId }: { standings: StandingRowDTO[]; homeId: string; awayId: string }) {
   return (
     <div className="p-3">
-      {/* Таблица (Р-28): [# | команда | И | В-Н-П | РМ | О (+ форма ≥768)],
-          строки 36px, топ-3 — номер жёлтым, очки 13px/700.
-          v1.0.72 (feedback72): как в StandingsView — БЕЗ второй строки
-          В-Н-П под командой; на мобиле (<480px) настоящие колонки с
-          подписями: М (матчи), Р (разница голов), О (очки); ≥480px —
-          И / В-Н-П / РМ / О. Команды матча — белым жирным (row-hl),
-          остальные — белым обычным (ink); БЕЗ обрезаний. */}
-      <table className="w-full text-xs min-[480px]:text-[13px]">
+      {/* Таблица (v1.0.75, feedback75): как в StandingsView — компакт
+          [# | команда | М | Г (забито-пропущено) | О], все 12px,
+          строки 36px, топ-3 — номер жёлтым, очки золотые 12px/700.
+          В-Н-П/РМ/И/Форма убраны («слишком много столбцов»).
+          Команды матча — белым жирным (row-hl), остальные — белым
+          обычным (ink); БЕЗ обрезаний. */}
+      <table className="w-full text-sm">
         <thead className="border-b border-sline/60 text-[11px] uppercase tracking-[0.6px] text-ink3">
           <tr>
             <th className="w-6 px-1 py-2 text-center font-semibold">#</th>
             <th className="px-2 py-2 text-left font-semibold">Команда</th>
-            <th className="w-9 px-1 py-2 text-center font-semibold min-[480px]:hidden" title="Матчи">М</th>
-            <th className="w-10 px-1 py-2 text-center font-semibold" title="Игры">И</th>
-            <th className="w-16 px-1 py-2 text-center font-semibold" title="Победы-ничьи-поражения">В-Н-П</th>
-            <th className="w-9 px-1 py-2 text-center font-semibold min-[480px]:hidden" title="Разница мячей">Р</th>
-            <th className="w-10 px-1 py-2 text-center font-semibold" title="Разница мячей">РМ</th>
+            <th className="w-9 px-1 py-2 text-center font-semibold" title="Матчи">М</th>
+            <th className="w-16 px-1 py-2 text-center font-semibold" title="Забито - пропущено">Г</th>
             <th className="w-10 px-1 py-2 text-center font-semibold" title="Очки">О</th>
-            <th className="hidden w-28 px-1 py-2 text-center font-semibold min-[768px]:table-cell" title="Последние 5 матчей">Форма</th>
           </tr>
         </thead>
         <tbody>
@@ -869,20 +868,16 @@ function StandingsTab({ standings, homeId, awayId }: { standings: StandingRowDTO
                     <span className={cn("min-w-0 break-words", hl ? "font-bold text-ink" : "font-semibold text-ink")}>{r.teamName}</span>
                   </span>
                 </td>
-                {/* мобайл (<480px): короткие колонки М / Р / О */}
-                <td className="px-1 text-center tabular text-ink min-[480px]:hidden">{r.games}</td>
+                {/* сыгранные матчи — белым */}
                 <td className="px-1 text-center tabular text-ink">{r.games}</td>
-                <td className="hidden px-1 text-center tabular text-ink2 min-[480px]:table-cell">{r.wins}-{r.draws}-{r.losses}</td>
-                <td className="px-1 text-center tabular text-ink2 min-[480px]:hidden" title={`Забито ${r.goalsFor} : пропущено ${r.goalsAgainst}`}>
-                  {r.goalDiff > 0 ? `+${r.goalDiff}` : r.goalDiff}
-                </td>
-                <td className="hidden px-1 text-center tabular text-ink2 min-[480px]:table-cell" title={`Забито ${r.goalsFor} : пропущено ${r.goalsAgainst}`}>
-                  {r.goalDiff > 0 ? `+${r.goalDiff}` : r.goalDiff}
+                {/* голы «забито-пропущено» (feedback75: через тире,
+                    как в фидбеке «14-10»), точные цифры — в тултипе */}
+                <td className="px-1 text-center tabular text-ink2" title={`Забито ${r.goalsFor} - пропущено ${r.goalsAgainst}`}>
+                  {r.goalsFor}-{r.goalsAgainst}
                 </td>
                 <td className="px-1.5 text-center">
-                  <span className="tabular text-[13px] font-bold text-gold">{r.points}</span>
+                  <span className="tabular text-sm font-bold text-gold">{r.points}</span>
                 </td>
-                <td className="hidden px-1 min-[768px]:table-cell"><div className="flex justify-center"><FormBadges form={r.form} /></div></td>
               </tr>
             );
           })}
