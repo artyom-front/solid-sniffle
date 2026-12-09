@@ -439,8 +439,8 @@ export function Lightbox({
           </button>
         </div>
         <p className="text-[10px] text-white/40" aria-hidden>
-          {total > 1 ? "Esc, клик по фону или свайп вниз — закрыть · ←/→ и свайп вбок — листать" : "Esc или клик по фону — закрыть"}
-          {scale > MIN_SCALE ? " · фото можно двигать" : ""}
+          {total > 1 ? "Esc, клик по фону или свайп вниз — закрыть; ←/→ и свайп вбок — листать" : "Esc или клик по фону — закрыть"}
+          {scale > MIN_SCALE ? "; фото можно двигать" : ""}
         </p>
       </div>
 

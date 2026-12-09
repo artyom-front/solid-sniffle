@@ -28,7 +28,7 @@ export default function DisciplineView({ seasonId, version, onOpenPlayer }: { se
 
       <div className="overflow-hidden rounded-xl border border-live/30 bg-s1">
         <div className="flex items-center gap-2 border-b border-live/20 bg-live/10 px-4 py-2.5 text-sm font-semibold text-live">
-          <Ban className="h-4 w-4" /> Активные дисквалификации · {active.length}
+          <Ban className="h-4 w-4" /> Активные дисквалификации ({active.length})
         </div>
         {active.length === 0 && <p className="py-8 text-center text-sm text-ink3">Все игроки в строю</p>}
         {active.map((s) => (
@@ -56,13 +56,13 @@ export default function DisciplineView({ seasonId, version, onOpenPlayer }: { se
       {history.length > 0 && (
         <div className="overflow-hidden rounded-xl border border-sline bg-s1">
           <div className="border-b border-sline/60 bg-s2/50 px-4 py-2.5 text-sm font-semibold text-ink2">
-            Отбытые · {history.length}
+            Отбытые ({history.length})
           </div>
           {history.map((s) => (
             <button key={s.id} onClick={() => onOpenPlayer(s.person.id)} className="flex w-full flex-wrap items-center gap-3 border-b border-sline/40 px-4 py-2.5 text-left transition-colors last:border-b-0 hover:bg-s2/50">
               <div className="min-w-[180px] flex-1">
                 <p className="text-sm font-medium text-ink2">{s.person.name}</p>
-                <p className="text-xs tabular text-ink3">{s.team?.name ?? "—"} · {fmtShortDate(s.createdAt)}</p>
+                <p className="text-xs tabular text-ink3">{s.team?.name ?? "—"}, {fmtShortDate(s.createdAt)}</p>
               </div>
               <span className="rounded-full bg-s2 px-2 py-0.5 text-xs text-ink2">{SOURCE_LABELS[s.source] ?? s.source}</span>
               <span className="text-xs text-ink3">отбыто {s.matchesServed}/{s.matchesTotal}</span>

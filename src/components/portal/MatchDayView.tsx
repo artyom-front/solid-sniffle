@@ -245,7 +245,7 @@ export default function MatchDayView({ format, version, initialDay, infeedBanner
               ) : (
                 <span className="min-w-0 break-words text-[13px] font-bold text-ink2">{l.league.name}</span>
               )}
-              {l.season.name && <span className="text-xs text-ink3">· {l.season.name}</span>}
+              {l.season.name && <span className="text-xs text-ink3">{l.season.name}</span>}
             </span>
             {l.league.id !== "friendly" && (
               <div className="flex shrink-0 flex-nowrap items-center gap-1">

@@ -242,7 +242,7 @@ function StandingsRail({ overview, version }: { overview: OverviewDTO | null; ve
           >
             {allLeagues.map((l) => (
               <option key={l.id} value={l.id}>
-                {l.shortName ?? l.name} · {formatLabel(l.format, overview)}
+                {l.shortName ?? l.name} {formatLabel(l.format, overview)}
               </option>
             ))}
           </select>
@@ -358,7 +358,7 @@ function TopPlayersWidget({ overview, version }: { overview: OverviewDTO | null;
         >
           {allLeagues.map((l) => (
             <option key={l.id} value={l.id}>
-              {l.shortName ?? l.name} · {formatLabel(l.format, overview)}
+              {l.shortName ?? l.name} {formatLabel(l.format, overview)}
             </option>
           ))}
         </select>
@@ -480,7 +480,7 @@ function FeaturedMatch({ match, kind }: { match: MatchDTO; kind: "hot" | "best" 
         </div>
         <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink3">
           <span>{match.round ? `${match.round}-й тур` : ""}</span>
-          <span>·</span>
+          
           <span>{dateStr}</span>
         </p>
       </div>

@@ -41,14 +41,16 @@ export default function StandingsView({ seasonId, version }: { seasonId: string;
       <div className="overflow-hidden rounded-lg border border-sline bg-s1">
         <div className="border-b border-sline/60 bg-s2/40 px-3 py-2.5">
           <p className="text-[13px] font-bold text-ink">Турнирная таблица</p>
-          <p className="text-xs text-ink3">{data.season.league.name} · {data.season.name}</p>
+          <p className="text-xs text-ink3">{data.season.league.name} {data.season.name ? ` — ${data.season.name}` : ""}</p>
         </div>
-        {/* Таблица (Р-28): колонки [# 24px | команда 1fr | И | В | Н | П |
+        {/* Таблица (Р-28): колонки [# | команда 1fr | И | В | Н | П |
             РМ | О], заголовок 11px UPPERCASE серый, строки 36px, топ-3 —
-            номер жёлтым, очки 13px/700, разделители 1px. Мобильный
-            (<480px): [# | команда | И | О], разница мячей и В-Н-П —
-            второй строкой внутри ячейки команды; padding 8px 6px,
-            шрифт 12px. БЕЗ горизонтального скролла и обрезаний. */}
+            номер жёлтым, очки 13px/700, разделители 1px.
+            v1.0.72 (feedback72): БЕЗ второй строки В-Н-П под командой —
+            и на мобиле настоящие колонки с подписями. <480px: И/РМ/О
+            (short: М = матчи, Р = разница голов, О = очки); ≥480px:
+            полные И В Н П РМ О; ≥768px: + Дисц. и Форма. Основное —
+            белым (ink), второстепенное — ink2/ink3. БЕЗ скролла. */}
         {/* v1.0.54: предварительная таблица (0 матчей) — все заявленные
           команды с нулями; если команд нет вовсе — понятная заглушка */}
       {rows.length === 0 ? (
@@ -57,14 +59,18 @@ export default function StandingsView({ seasonId, version }: { seasonId: string;
         </div>
       ) : (
       <table className="w-full text-xs min-[480px]:text-[13px]">
-          <thead className="hidden border-b border-sline/60 text-[11px] uppercase tracking-[0.6px] text-ink3 min-[480px]:table-header-group">
+          {/* v1.0.72: thead виден ВСЕГДА (и на мобиле) — у колонок есть
+              подписи; <480px короткие М/Р/О, ≥480px полные */}
+          <thead className="border-b border-sline/60 text-[11px] uppercase tracking-[0.6px] text-ink3">
             <tr>
               <th className="w-6 px-1 py-2 text-center font-semibold">#</th>
               <th className="px-2 py-2 text-left font-semibold">Команда</th>
+              <th className="w-9 px-1 py-2 text-center font-semibold min-[480px]:hidden" title="Матчи">М</th>
               <th className="w-10 px-1 py-2 text-center font-semibold" title="Игры">И</th>
               <th className="w-10 px-1 py-2 text-center font-semibold" title="Победы">В</th>
               <th className="w-10 px-1 py-2 text-center font-semibold" title="Ничьи">Н</th>
               <th className="w-10 px-1 py-2 text-center font-semibold" title="Поражения">П</th>
+              <th className="w-9 px-1 py-2 text-center font-semibold min-[480px]:hidden" title="Разница мячей">Р</th>
               <th className="w-10 px-1 py-2 text-center font-semibold" title="Разница мячей">РМ</th>
               <th className="w-10 px-1 py-2 text-center font-semibold" title="Очки">О</th>
               <th className="hidden w-24 px-1 py-2 text-center font-semibold min-[768px]:table-cell" title="Жёлтые/красные карточки">Дисц.</th>
@@ -89,28 +95,21 @@ export default function StandingsView({ seasonId, version }: { seasonId: string;
                   <span className="flex items-center gap-2">
                     <Crest name={r.teamName} id={r.teamId} logoUrl={r.logoUrl} size="xs" />
                     <span className="min-w-0">
-                      <span className="block break-words font-medium text-ink">{r.teamName}</span>
+                      {/* v1.0.72: имя команды — белым (ink), основной текст */}
+                      <span className="block break-words font-semibold text-ink">{r.teamName}</span>
                       {r.clubName && <span className="block text-[11px] text-ink3">{r.clubName}</span>}
                     </span>
                   </span>
-                  {/* мобильный (<480px): разница мячей, В-Н-П, дисц. и
-                      форма — ВТОРОЙ строкой под командой, не режутся */}
-                  <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 tabular text-[11px] text-ink3 min-[480px]:hidden">
-                    <span>В-Н-П {r.wins}-{r.draws}-{r.losses}</span>
-                    <span title={`Забито ${r.goalsFor} : пропущено ${r.goalsAgainst}`}>
-                      РМ {r.goalDiff > 0 ? `+${r.goalDiff}` : r.goalDiff}
-                    </span>
-                    <span>
-                      ЖК <span className="rounded bg-amber-400/15 px-1 py-0.5 text-amber-400">{r.yellowCards}</span>
-                      {" "}КК <span className="rounded bg-live/15 px-1 py-0.5 text-live">{r.redCards}</span>
-                    </span>
-                    <FormBadges form={r.form.slice(-3)} />
-                  </span>
                 </td>
-                <td className="px-1 text-center tabular text-ink2">{r.games}</td>
-                <td className="hidden px-1 text-center tabular text-emerald-400 min-[480px]:table-cell">{r.wins}</td>
+                {/* мобайл (<480px): короткие колонки М / Р / О */}
+                <td className="px-1 text-center tabular text-ink min-[480px]:hidden">{r.games}</td>
+                <td className="px-1 text-center tabular text-ink">{r.games}</td>
+                <td className="hidden px-1 text-center tabular text-ink2 min-[480px]:table-cell">{r.wins}</td>
                 <td className="hidden px-1 text-center tabular text-ink2 min-[480px]:table-cell">{r.draws}</td>
                 <td className="hidden px-1 text-center tabular text-ink2 min-[480px]:table-cell">{r.losses}</td>
+                <td className="px-1 text-center tabular text-ink2 min-[480px]:hidden" title={`Забито ${r.goalsFor} : пропущено ${r.goalsAgainst}`}>
+                  {r.goalDiff > 0 ? `+${r.goalDiff}` : r.goalDiff}
+                </td>
                 <td className="hidden px-1 text-center tabular text-ink2 min-[480px]:table-cell" title={`Забито ${r.goalsFor} : пропущено ${r.goalsAgainst}`}>
                   {r.goalDiff > 0 ? `+${r.goalDiff}` : r.goalDiff}
                 </td>

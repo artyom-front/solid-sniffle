@@ -316,7 +316,7 @@ function LeaguesAccordion({
         className="flex w-full cursor-pointer select-none items-center gap-2 px-3 py-3 text-left transition-colors hover:bg-shover"
       >
         <Trophy className="h-4 w-4 shrink-0 text-gold" />
-        <span className="min-w-0 flex-1 text-[13px] font-bold text-ink">Лиги · таблицы · избранное</span>
+        <span className="min-w-0 flex-1 text-[13px] font-bold text-ink">Лиги, таблицы, избранное</span>
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-ink3 transition-transform duration-200", open && "rotate-180")} />
       </button>
       <div
@@ -577,9 +577,9 @@ export default function SiteShell({ overview, banners, statBlocks, branding, chi
         <div className={cn("mx-auto flex w-full flex-col gap-2 px-4 py-6 text-xs text-ink3 sm:flex-row sm:items-center sm:justify-between", SITE_WIDTH)}>
           <p className="flex items-center gap-2 text-ink">
             <BrandLogo branding={branding} variant="dark" height={40} />
-            <span className="text-ink3">© {year} · {BRAND.domain}</span>
+            <span className="text-ink3">© {year} {BRAND.domain}</span>
           </p>
-          <p>Матчи · турниры · таблицы · протоколы</p>
+          <p>Матчи, турниры, таблицы, протоколы</p>
         </div>
       </footer>
     </div>

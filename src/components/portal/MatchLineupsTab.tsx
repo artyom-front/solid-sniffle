@@ -111,7 +111,7 @@ function buildSide(m: LineupsMatch, team: TeamRef): SideData {
  *  глазу легче, цифры считаются в протоколе, а не в подписи секции. */
 function sideSections(s: SideData): { title: string; rows: LineupRow[] }[] {
   if (s.legacy) {
-    return [{ title: "Состав · заявка", rows: s.rows }];
+    return [{ title: "Состав (заявка)", rows: s.rows }];
   }
   const list: { title: string; rows: LineupRow[] }[] = [
     { title: "Основной состав", rows: s.starters },

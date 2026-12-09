@@ -57,44 +57,42 @@
   --radius-xl: calc(var(--radius) + 4px);
 
   /* =============================================================
-     SCORESBOX · ТИПОГРАФИЧЕСКАЯ ШКАЛА FLASHSCORE (feedback71).
+     SCORESBOX · ТИПОГРАФИЧЕСКАЯ ШКАЛА (feedback71 → feedback72).
 
-     Присланный юзером брендбук .brand--flashscore взят за канон:
-     body 13px/400; simple-text 13/14/16/18; caption 10–12;
-     overline 11–13 uppercase; scores-heading 14/16/18/20/22 (все
-     700); content-heading 22/26+; счёт — моношрифт (FS_Numbers →
-     наш Geist Mono),score01 46 / score02 38 / score03 26 /
-     score04 20; веса только 400/700 (никаких 900). Маппинг на
-     токены Tailwind:
+     Основа — брендбук FlashScore (.brand--flashscore). feedback72
+     по фидбеку «шрифты уменьши до 12px, чтобы меньше места, но
+     читаемо; подписи 10–11px» сдвинул шкалу на шаг ниже: основной
+     текст 12px, подписи 11px, пометки 10px. Маппинг токенов:
 
-       xs   = caption-05/06 ............ 12/14  (было 12/16)
-       sm   = simple-text-01, ТЕЛО ..... 13/16  (было 14/20)
-       base = simple-text-04, heading-05  14/18  (было 16/24)
-       lg   = simple-text-05, heading-04  16/20  (было 18/28)
-       xl   = simple-text-06, heading-03  18/24  (было 20/28)
-       2xl  = scores-heading-02 ....... 20/24  (было 24/32)
-       3xl  = scores-heading-01, h1 ... 22/28  (было 30/36)
-       4xl  = content-heading-04 ...... 26/34  (было 36/40)
-       5xl  = content-heading-03 ...... 32/42  (было 48/48)
+       xs   = подписи/мета ............. 11/13  (было 12/14)
+       sm   = ТЕЛО, простой текст ...... 12/15  (было 13/16)
+       base = ведущие значения ......... 13/16  (было 14/18)
+       lg   = крупные данные ........... 14/18  (было 16/20)
+       xl   = статы ................... 16/20  (было 18/24)
+       2xl  = счёт шапки матча ........ 18/22  (было 20/24)
+       3xl  = h1 страниц .............. 22/26  (сохранён, heading-01)
+       4xl  = content-heading-04 ...... 26/34
+       5xl  = content-heading-03 ...... 32/42
 
-     Явные кегли в компонентах (text-[10/11/13/22px]) уже совпадали
-     со шкалой FS — их не трогаем. Spacing не задет: утилиты отступов
-     (p-…, gap-…) считают от html (16px), а НЕ от body.
+     Веса только 400/700 (шкалы FS 900 не знает). Явные кегли
+     text-[10/11px] в компонентах уже соответствуют. Spacing не
+     задет: утилиты отступов (p-…, gap-…) считаются от html (16px),
+     а НЕ от body.
      ============================================================= */
-  --text-xs: 12px;
-  --text-xs--line-height: 14px;
-  --text-sm: 13px;
-  --text-sm--line-height: 16px;
-  --text-base: 14px;
-  --text-base--line-height: 18px;
-  --text-lg: 16px;
-  --text-lg--line-height: 20px;
-  --text-xl: 18px;
-  --text-xl--line-height: 24px;
-  --text-2xl: 20px;
-  --text-2xl--line-height: 24px;
+  --text-xs: 11px;
+  --text-xs--line-height: 13px;
+  --text-sm: 12px;
+  --text-sm--line-height: 15px;
+  --text-base: 13px;
+  --text-base--line-height: 16px;
+  --text-lg: 14px;
+  --text-lg--line-height: 18px;
+  --text-xl: 16px;
+  --text-xl--line-height: 20px;
+  --text-2xl: 18px;
+  --text-2xl--line-height: 22px;
   --text-3xl: 22px;
-  --text-3xl--line-height: 28px;
+  --text-3xl--line-height: 26px;
   --text-4xl: 26px;
   --text-4xl--line-height: 34px;
   --text-5xl: 32px;
@@ -194,15 +192,15 @@
     @apply bg-background text-foreground;
   }
 
-  /* Тело сайта — 13px, как у FlashScore (.brand--flashscore body:
-     font-size 13px). Наследуется всеми страницами публичного портала
-     и админки; интерактивные кегли сознательно заданы классами. */
+  /* Тело сайта — 12px (feedback72: «шрифты уменьши до 12px, но
+     читаемо»). Наследуется всеми страницами портала и админки;
+     интерактивные кегли сознательно заданы классами. */
   html {
     font-size: 16px;
   }
   body {
-    font-size: 13px;
-    line-height: 16px;
+    font-size: 12px;
+    line-height: 15px;
   }
 
   /* UX-инвариант: любой кликабельный элемент показывает «палец» и даёт

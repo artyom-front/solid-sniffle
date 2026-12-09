@@ -148,7 +148,7 @@ export default function SearchDialog() {
             )}
             {total > 0 && (
               <p className="flex items-center justify-center gap-1 border-t border-sline py-2 text-xs text-ink3">
-                <CornerDownLeft className="h-3 w-3" /> выбрать · перейти в профиль
+                <CornerDownLeft className="h-3 w-3" /> выбрать, перейти в профиль
               </p>
             )}
           </CommandList>
