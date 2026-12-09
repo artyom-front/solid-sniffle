@@ -1,0 +1,1312 @@
+{
+ "matchId": 3917646,
+ "url": "https://rfs21.nagradion.ru/tournament45510/match/3917646",
+ "fetchedAt": "2026-12-04T11:53:50.252Z",
+ "tournamentName": "ПЕНАЛЬТИ.РФ - Чемпионат ЧР",
+ "round": 3,
+ "kickoff": "2026-06-07T15:00:00+03:00",
+ "status": "ended",
+ "statusRaw": "end",
+ "spectators": 79,
+ "lighting": "Естественное",
+ "score": {
+  "home": 2,
+  "away": 6
+ },
+ "stadium": {
+  "name": "Олимпийский",
+  "city": "Чебоксары",
+  "address": "ул. Чапаева, 17"
+ },
+ "teams": {
+  "home": {
+   "externalId": 434401,
+   "clubId": 45783,
+   "name": "СШ по футболу-2009",
+   "city": "Чебоксары",
+   "logoSrc": "https://img.nagradion.ru/images/bf300x500/shields/zPNL2nNQ.png",
+   "kit": [
+    {
+     "title": "Футболки",
+     "value": "красные"
+    },
+    {
+     "title": "Гетры",
+     "value": "красные"
+    },
+    {
+     "title": "Форма вратаря",
+     "value": "черная"
+    }
+   ],
+   "players": [
+    {
+     "name": "Иванов Владимир",
+     "playerId": 21524331,
+     "memberId": 650009,
+     "number": 13,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionOut",
+       "minute": "55′"
+      }
+     ]
+    },
+    {
+     "name": "Кольцов Никита",
+     "playerId": 21524332,
+     "memberId": 572122,
+     "number": 14,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": []
+    },
+    {
+     "name": "Плотников Семен",
+     "playerId": 21524333,
+     "memberId": 866359,
+     "number": 6,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": []
+    },
+    {
+     "name": "Сандомиров Семен",
+     "playerId": 21524334,
+     "memberId": 586799,
+     "number": 22,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionOut",
+       "minute": "48′"
+      }
+     ]
+    },
+    {
+     "name": "Сергеев Даниил",
+     "playerId": 21524335,
+     "memberId": 655055,
+     "number": 4,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionOut",
+       "minute": "54′"
+      }
+     ]
+    },
+    {
+     "name": "Скопин Артемий",
+     "playerId": 21524336,
+     "memberId": 586800,
+     "number": 9,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionOut",
+       "minute": "46′"
+      }
+     ]
+    },
+    {
+     "name": "Степанов Егор",
+     "playerId": 21524337,
+     "memberId": 402014,
+     "number": 15,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionOut",
+       "minute": "67′"
+      }
+     ]
+    },
+    {
+     "name": "Тарлаков Ярослав",
+     "playerId": 21524338,
+     "memberId": 586801,
+     "number": 5,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": []
+    },
+    {
+     "name": "Тимофеев Дмитрий",
+     "playerId": 21524339,
+     "memberId": 618024,
+     "number": 21,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "yellows",
+       "minute": ""
+      },
+      {
+       "type": "substitutionOut",
+       "minute": "61′"
+      }
+     ]
+    },
+    {
+     "name": "Шеруков Тимур",
+     "playerId": 21524340,
+     "memberId": 618026,
+     "number": 1,
+     "captain": true,
+     "goalkeeper": true,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": []
+    },
+    {
+     "name": "Малашин Алексей",
+     "playerId": 21524344,
+     "memberId": 355925,
+     "number": 12,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionOut",
+       "minute": "57′"
+      }
+     ]
+    },
+    {
+     "name": "Егоров Данила",
+     "playerId": 21524330,
+     "memberId": 586809,
+     "number": 8,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": null,
+     "lineupEvents": []
+    },
+    {
+     "name": "Афанасьев Евгений",
+     "playerId": 21524341,
+     "memberId": 788053,
+     "number": 11,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionIn",
+       "minute": "46′"
+      }
+     ]
+    },
+    {
+     "name": "Искандяров Артем",
+     "playerId": 21524342,
+     "memberId": 618016,
+     "number": 2,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionIn",
+       "minute": "54′"
+      }
+     ]
+    },
+    {
+     "name": "Максимов Артем",
+     "playerId": 21524343,
+     "memberId": 1001934,
+     "number": 10,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": null,
+     "lineupEvents": []
+    },
+    {
+     "name": "Муськин Иван",
+     "playerId": 21524345,
+     "memberId": 893483,
+     "number": 17,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionIn",
+       "minute": "55′"
+      },
+      {
+       "type": "goals",
+       "minute": "75′"
+      }
+     ]
+    },
+    {
+     "name": "Пискарев Денис",
+     "playerId": 21524346,
+     "memberId": 618020,
+     "number": 19,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": null,
+     "lineupEvents": []
+    },
+    {
+     "name": "Сергеев Сергей",
+     "playerId": 21524347,
+     "memberId": 239861,
+     "number": 82,
+     "captain": false,
+     "goalkeeper": true,
+     "bench": 1,
+     "crossRegistration": null,
+     "lineupEvents": []
+    },
+    {
+     "name": "Тимофеев Николай",
+     "playerId": 21524348,
+     "memberId": 618025,
+     "number": 18,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionIn",
+       "minute": "67′"
+      }
+     ]
+    },
+    {
+     "name": "Федоров Дмитрий",
+     "playerId": 21524349,
+     "memberId": 618029,
+     "number": 20,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionIn",
+       "minute": "61′"
+      }
+     ]
+    }
+   ],
+   "officials": [
+    {
+     "fullName": "Изатуллаев Павел",
+     "role": "Тренер",
+     "officialId": 2248818
+    }
+   ]
+  },
+  "away": {
+   "externalId": 435313,
+   "clubId": 184615,
+   "name": "ФК Чебоксары",
+   "city": "Чебоксары",
+   "logoSrc": "https://img.nagradion.ru/images/bf300x500/shields/udlpSCXD.png",
+   "kit": [
+    {
+     "title": "Футболки",
+     "value": "Белые"
+    },
+    {
+     "title": "Гетры",
+     "value": "Белая"
+    },
+    {
+     "title": "Форма вратаря",
+     "value": "Зеленая"
+    }
+   ],
+   "players": [
+    {
+     "name": "Александров Евгений",
+     "playerId": 21532546,
+     "memberId": 479009,
+     "number": 18,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": {
+      "sourceTeam": "ФК Чебоксары",
+      "sourceTournament": "ПЕНАЛЬТИ.РФ - Первенство ЧР"
+     },
+     "lineupEvents": [
+      {
+       "type": "substitutionOut",
+       "minute": "55′"
+      }
+     ]
+    },
+    {
+     "name": "Алипов Евгений",
+     "playerId": 21532547,
+     "memberId": 329744,
+     "number": 1,
+     "captain": false,
+     "goalkeeper": true,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": []
+    },
+    {
+     "name": "Бахриддинов Фуркат",
+     "playerId": 21532548,
+     "memberId": 698253,
+     "number": 9,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "yellows",
+       "minute": ""
+      },
+      {
+       "type": "substitutionOut",
+       "minute": "46′"
+      }
+     ]
+    },
+    {
+     "name": "Васильев Александр",
+     "playerId": 21532549,
+     "memberId": 353105,
+     "number": 15,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "yellows",
+       "minute": ""
+      },
+      {
+       "type": "substitutionOut",
+       "minute": "46′"
+      }
+     ]
+    },
+    {
+     "name": "Ильин Леонид",
+     "playerId": 21532550,
+     "memberId": 249539,
+     "number": 3,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionOut",
+       "minute": "61′"
+      }
+     ]
+    },
+    {
+     "name": "Козлов Александр",
+     "playerId": 21532551,
+     "memberId": 249761,
+     "number": 16,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "yellows",
+       "minute": ""
+      }
+     ]
+    },
+    {
+     "name": "Кураков Роман",
+     "playerId": 21532552,
+     "memberId": 305061,
+     "number": 27,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "goals",
+       "minute": "51′"
+      },
+      {
+       "type": "autoGoals",
+       "minute": "82′"
+      }
+     ]
+    },
+    {
+     "name": "Матвеев Алексей",
+     "playerId": 21532553,
+     "memberId": 308528,
+     "number": 10,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "goals",
+       "minute": "5′"
+      },
+      {
+       "type": "penaltyGoals",
+       "minute": "40′, 57′"
+      },
+      {
+       "type": "substitutionOut",
+       "minute": "61′"
+      }
+     ]
+    },
+    {
+     "name": "Огурцов Андрей",
+     "playerId": 21532554,
+     "memberId": 1022547,
+     "number": 13,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionOut",
+       "minute": "67′"
+      }
+     ]
+    },
+    {
+     "name": "Петров Егор",
+     "playerId": 21532555,
+     "memberId": 300676,
+     "number": 4,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": []
+    },
+    {
+     "name": "Чемерилов Николай",
+     "playerId": 21532556,
+     "memberId": 240029,
+     "number": 44,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 0,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "penaltyGoals",
+       "minute": "54′"
+      },
+      {
+       "type": "substitutionOut",
+       "minute": "55′"
+      }
+     ]
+    },
+    {
+     "name": "Богаратов Виктор",
+     "playerId": 21532557,
+     "memberId": 244375,
+     "number": 7,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionIn",
+       "minute": "61′"
+      }
+     ]
+    },
+    {
+     "name": "Гордеев Александр",
+     "playerId": 21532558,
+     "memberId": 249793,
+     "number": 14,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionIn",
+       "minute": "46′"
+      }
+     ]
+    },
+    {
+     "name": "Григорьев Сергей",
+     "playerId": 21532559,
+     "memberId": 239964,
+     "number": 8,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionIn",
+       "minute": "61′"
+      }
+     ]
+    },
+    {
+     "name": "Краснов Иван",
+     "playerId": 21532560,
+     "memberId": 943890,
+     "number": 19,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": {
+      "sourceTeam": "ФК Чебоксары",
+      "sourceTournament": "ПЕНАЛЬТИ.РФ - Первенство ЧР"
+     },
+     "lineupEvents": [
+      {
+       "type": "substitutionIn",
+       "minute": "55′"
+      }
+     ]
+    },
+    {
+     "name": "Павлов Артур",
+     "playerId": 21532561,
+     "memberId": 244625,
+     "number": 21,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": {
+      "sourceTeam": "ФК Чебоксары",
+      "sourceTournament": "ПЕНАЛЬТИ.РФ - Первенство ЧР"
+     },
+     "lineupEvents": [
+      {
+       "type": "substitutionIn",
+       "minute": "67′"
+      }
+     ]
+    },
+    {
+     "name": "Павлов Дмитрий",
+     "playerId": 21532562,
+     "memberId": 239620,
+     "number": 17,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionIn",
+       "minute": "55′"
+      },
+      {
+       "type": "goals",
+       "minute": "70′"
+      }
+     ]
+    },
+    {
+     "name": "Тихонов Савелий",
+     "playerId": 21532563,
+     "memberId": 480243,
+     "number": 77,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": {
+      "sourceTeam": "ФК Чебоксары",
+      "sourceTournament": "ПЕНАЛЬТИ.РФ - Первенство ЧР"
+     },
+     "lineupEvents": []
+    },
+    {
+     "name": "Шингирей Денис",
+     "playerId": 21532564,
+     "memberId": 240030,
+     "number": 23,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": null,
+     "lineupEvents": []
+    },
+    {
+     "name": "Шмелев Станислав",
+     "playerId": 21532565,
+     "memberId": 239628,
+     "number": 99,
+     "captain": false,
+     "goalkeeper": false,
+     "bench": 1,
+     "crossRegistration": null,
+     "lineupEvents": [
+      {
+       "type": "substitutionIn",
+       "minute": "46′"
+      }
+     ]
+    }
+   ],
+   "officials": [
+    {
+     "fullName": "Кириллов Алексей",
+     "role": "Главный тренер",
+     "officialId": 2249781
+    },
+    {
+     "fullName": "Лабутин Антон",
+     "role": "Администратор команды",
+     "officialId": 2249782
+    },
+    {
+     "fullName": "Паршаков Олег",
+     "role": "Ассистент тренера",
+     "officialId": 2249783
+    },
+    {
+     "fullName": "Шутинский Пётр",
+     "role": "Директор",
+     "officialId": 2249784
+    }
+   ]
+  }
+ },
+ "events": [
+  {
+   "icon": "yellow",
+   "team": "away",
+   "minute": 2,
+   "stoppage": null,
+   "author": {
+    "name": "Васильев Александр",
+    "number": 15,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532549,
+    "memberId": 353105
+   },
+   "scores": null,
+   "text": "Желтая карточка"
+  },
+  {
+   "icon": "goal",
+   "team": "away",
+   "minute": 5,
+   "stoppage": null,
+   "author": {
+    "name": "Матвеев Алексей",
+    "number": 10,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532553,
+    "memberId": 308528
+   },
+   "scores": {
+    "home": 0,
+    "away": 1
+   },
+   "text": "ГОЛ!"
+  },
+  {
+   "icon": "yellow",
+   "team": "away",
+   "minute": 17,
+   "stoppage": null,
+   "author": {
+    "name": "Бахриддинов Фуркат",
+    "number": 9,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532548,
+    "memberId": 698253
+   },
+   "scores": null,
+   "text": "Желтая карточка"
+  },
+  {
+   "icon": "yellow",
+   "team": "home",
+   "minute": 40,
+   "stoppage": null,
+   "author": {
+    "name": "Тимофеев Дмитрий",
+    "number": 21,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21524339,
+    "memberId": 618024
+   },
+   "scores": null,
+   "text": "Желтая карточка"
+  },
+  {
+   "icon": "penalty",
+   "team": "away",
+   "minute": 40,
+   "stoppage": null,
+   "author": {
+    "name": "Матвеев Алексей",
+    "number": 10,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532553,
+    "memberId": 308528
+   },
+   "scores": {
+    "home": 0,
+    "away": 2
+   },
+   "text": "ГОЛ!"
+  },
+  {
+   "icon": "substitution",
+   "team": "home",
+   "minute": 46,
+   "stoppage": null,
+   "subIn": {
+    "name": "Афанасьев Евгений",
+    "number": 11,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21524341,
+    "memberId": 788053
+   },
+   "subOut": {
+    "name": "Скопин Артемий",
+    "number": 9,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21524336,
+    "memberId": 586800
+   },
+   "scores": null,
+   "text": "Замена"
+  },
+  {
+   "icon": "substitution",
+   "team": "away",
+   "minute": 46,
+   "stoppage": null,
+   "subIn": {
+    "name": "Шмелев Станислав",
+    "number": 99,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532565,
+    "memberId": 239628
+   },
+   "subOut": {
+    "name": "Бахриддинов Фуркат",
+    "number": 9,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532548,
+    "memberId": 698253
+   },
+   "scores": null,
+   "text": "Замена"
+  },
+  {
+   "icon": "substitution",
+   "team": "away",
+   "minute": 46,
+   "stoppage": null,
+   "subIn": {
+    "name": "Гордеев Александр",
+    "number": 14,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532558,
+    "memberId": 249793
+   },
+   "subOut": {
+    "name": "Васильев Александр",
+    "number": 15,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532549,
+    "memberId": 353105
+   },
+   "scores": null,
+   "text": "Замена"
+  },
+  {
+   "icon": "substitution",
+   "team": "home",
+   "minute": 48,
+   "stoppage": null,
+   "subIn": {
+    "name": "Егоров Данила",
+    "number": 8,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21524330,
+    "memberId": 586809
+   },
+   "subOut": {
+    "name": "Сандомиров Семен",
+    "number": 22,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21524334,
+    "memberId": 586799
+   },
+   "scores": null,
+   "text": "Замена"
+  },
+  {
+   "icon": "goal",
+   "team": "away",
+   "minute": 51,
+   "stoppage": null,
+   "author": {
+    "name": "Кураков Роман",
+    "number": 27,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532552,
+    "memberId": 305061
+   },
+   "scores": {
+    "home": 0,
+    "away": 3
+   },
+   "text": "ГОЛ!"
+  },
+  {
+   "icon": "substitution",
+   "team": "home",
+   "minute": 54,
+   "stoppage": null,
+   "subIn": {
+    "name": "Искандяров Артем",
+    "number": 2,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21524342,
+    "memberId": 618016
+   },
+   "subOut": {
+    "name": "Сергеев Даниил",
+    "number": 4,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21524335,
+    "memberId": 655055
+   },
+   "scores": null,
+   "text": "Замена"
+  },
+  {
+   "icon": "penalty",
+   "team": "away",
+   "minute": 54,
+   "stoppage": null,
+   "author": {
+    "name": "Чемерилов Николай",
+    "number": 44,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532556,
+    "memberId": 240029
+   },
+   "scores": {
+    "home": 0,
+    "away": 4
+   },
+   "text": "ГОЛ!"
+  },
+  {
+   "icon": "substitution",
+   "team": "home",
+   "minute": 55,
+   "stoppage": null,
+   "subIn": {
+    "name": "Муськин Иван",
+    "number": 17,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21524345,
+    "memberId": 893483
+   },
+   "subOut": {
+    "name": "Иванов Владимир",
+    "number": 13,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21524331,
+    "memberId": 650009
+   },
+   "scores": null,
+   "text": "Замена"
+  },
+  {
+   "icon": "substitution",
+   "team": "away",
+   "minute": 55,
+   "stoppage": null,
+   "subIn": {
+    "name": "Павлов Дмитрий",
+    "number": 17,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532562,
+    "memberId": 239620
+   },
+   "subOut": {
+    "name": "Александров Евгений",
+    "number": 18,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532546,
+    "memberId": 479009
+   },
+   "scores": null,
+   "text": "Замена"
+  },
+  {
+   "icon": "substitution",
+   "team": "away",
+   "minute": 55,
+   "stoppage": null,
+   "subIn": {
+    "name": "Краснов Иван",
+    "number": 19,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532560,
+    "memberId": 943890
+   },
+   "subOut": {
+    "name": "Чемерилов Николай",
+    "number": 44,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532556,
+    "memberId": 240029
+   },
+   "scores": null,
+   "text": "Замена"
+  },
+  {
+   "icon": "substitution",
+   "team": "home",
+   "minute": 57,
+   "stoppage": null,
+   "subIn": {
+    "name": "Максимов Артем",
+    "number": 10,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21524343,
+    "memberId": 1001934
+   },
+   "subOut": {
+    "name": "Малашин Алексей",
+    "number": 12,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21524344,
+    "memberId": 355925
+   },
+   "scores": null,
+   "text": "Замена"
+  },
+  {
+   "icon": "penalty",
+   "team": "away",
+   "minute": 57,
+   "stoppage": null,
+   "author": {
+    "name": "Матвеев Алексей",
+    "number": 10,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532553,
+    "memberId": 308528
+   },
+   "scores": {
+    "home": 0,
+    "away": 5
+   },
+   "text": "ГОЛ!"
+  },
+  {
+   "icon": "yellow",
+   "team": "away",
+   "minute": 58,
+   "stoppage": null,
+   "author": {
+    "name": "Козлов Александр",
+    "number": 16,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532551,
+    "memberId": 249761
+   },
+   "scores": null,
+   "text": "Желтая карточка"
+  },
+  {
+   "icon": "substitution",
+   "team": "home",
+   "minute": 61,
+   "stoppage": null,
+   "subIn": {
+    "name": "Федоров Дмитрий",
+    "number": 20,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21524349,
+    "memberId": 618029
+   },
+   "subOut": {
+    "name": "Тимофеев Дмитрий",
+    "number": 21,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21524339,
+    "memberId": 618024
+   },
+   "scores": null,
+   "text": "Замена"
+  },
+  {
+   "icon": "substitution",
+   "team": "away",
+   "minute": 61,
+   "stoppage": null,
+   "subIn": {
+    "name": "Григорьев Сергей",
+    "number": 8,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532559,
+    "memberId": 239964
+   },
+   "subOut": {
+    "name": "Ильин Леонид",
+    "number": 3,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532550,
+    "memberId": 249539
+   },
+   "scores": null,
+   "text": "Замена"
+  },
+  {
+   "icon": "substitution",
+   "team": "away",
+   "minute": 61,
+   "stoppage": null,
+   "subIn": {
+    "name": "Богаратов Виктор",
+    "number": 7,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532557,
+    "memberId": 244375
+   },
+   "subOut": {
+    "name": "Матвеев Алексей",
+    "number": 10,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532553,
+    "memberId": 308528
+   },
+   "scores": null,
+   "text": "Замена"
+  },
+  {
+   "icon": "substitution",
+   "team": "home",
+   "minute": 67,
+   "stoppage": null,
+   "subIn": {
+    "name": "Тимофеев Николай",
+    "number": 18,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21524348,
+    "memberId": 618025
+   },
+   "subOut": {
+    "name": "Степанов Егор",
+    "number": 15,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21524337,
+    "memberId": 402014
+   },
+   "scores": null,
+   "text": "Замена"
+  },
+  {
+   "icon": "substitution",
+   "team": "away",
+   "minute": 67,
+   "stoppage": null,
+   "subIn": {
+    "name": "Павлов Артур",
+    "number": 21,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532561,
+    "memberId": 244625
+   },
+   "subOut": {
+    "name": "Огурцов Андрей",
+    "number": 13,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532554,
+    "memberId": 1022547
+   },
+   "scores": null,
+   "text": "Замена"
+  },
+  {
+   "icon": "goal",
+   "team": "away",
+   "minute": 70,
+   "stoppage": null,
+   "author": {
+    "name": "Павлов Дмитрий",
+    "number": 17,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532562,
+    "memberId": 239620
+   },
+   "scores": {
+    "home": 0,
+    "away": 6
+   },
+   "text": "ГОЛ!"
+  },
+  {
+   "icon": "goal",
+   "team": "home",
+   "minute": 75,
+   "stoppage": null,
+   "author": {
+    "name": "Муськин Иван",
+    "number": 17,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21524345,
+    "memberId": 893483
+   },
+   "scores": {
+    "home": 1,
+    "away": 6
+   },
+   "text": "ГОЛ!"
+  },
+  {
+   "icon": "autogoal",
+   "team": "away",
+   "minute": 82,
+   "stoppage": null,
+   "author": {
+    "name": "Кураков Роман",
+    "number": 27,
+    "captain": false,
+    "goalkeeper": false,
+    "playerId": 21532552,
+    "memberId": 305061
+   },
+   "scores": null,
+   "text": "Автогол"
+  }
+ ],
+ "referees": [
+  {
+   "role": "Главный судья",
+   "fullName": "Смаев Павел Эдуардович",
+   "city": "Новочебоксарск",
+   "category": "СПФ",
+   "age": 20,
+   "birthDate": "2006-08-10"
+  },
+  {
+   "role": "Первый помощник",
+   "fullName": "Костина Валерия Ивановна",
+   "city": "Чебоксары",
+   "category": "Нет данных",
+   "age": 18,
+   "birthDate": "2008-02-18"
+  },
+  {
+   "role": "Второй помощник",
+   "fullName": "Васькина Милана Евгеньевна",
+   "city": "Чебоксары",
+   "category": "СПФ",
+   "age": 17,
+   "birthDate": "2009-05-06"
+  },
+  {
+   "role": "Инспектор",
+   "fullName": "Золкин Сергей Вячеславович",
+   "city": "Чебоксары",
+   "category": "рег",
+   "age": 54,
+   "birthDate": "1972-07-02"
+  }
+ ],
+ "warnings": []
+}
