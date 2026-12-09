@@ -36,7 +36,7 @@
 `bun install --frozen-lockfile` OK · `bunx prisma generate` OK ·
 `prisma migrate deploy` — без новых миграций · `bun audit
 --audit-level=critical` → 0 · check-deps 0 · typecheck 0 · lint 0 ·
-**bun test 176 pass**.
+**bun test 180 pass**.
 
 Гейты: typecheck 0, eslint 0, bun test **180 pass / 0 fail** в
 чистом клоне из бандла; браузерная приёмка: ФИО судьи 12px
@@ -45,9 +45,35 @@ rgb(238,238,238), карточки 12px, блоки «Главным судьё�
 5 колонок, «Г» = «забито:пропущено»; 375px без переполнений;
 home/admin/player/team/league/match HTTP 200.
 
+## Скачать (важно: полный бандл разбит на 4 части)
+
+Целый файл ~14 МБ панель скачивания не отдаёт («Failed to download
+file»), поэтому полный бандл разбит на **4 части по ~3.5 МБ**:
+`...part01 … part04` + `...sha256` (контрольные суммы). Скачайте
+все 4 части (и .sha256 по желанию) в одну папку и склейте:
+
+```bash
+# Linux / macOS
+cat scoresbox-2026-12-09-feedback74.git-bundle.part0{1,2,3,4} > scoresbox-2026-12-09-feedback74.git-bundle
+# проверка целостности (необязательно)
+sha256sum -c scoresbox-2026-12-09-feedback74.git-bundle.sha256
+```
+
+```bat
+:: Windows (cmd)
+copy /b scoresbox-2026-12-09-feedback74.git-bundle.part01+scoresbox-2026-12-09-feedback74.git-bundle.part02+scoresbox-2026-12-09-feedback74.git-bundle.part03+scoresbox-2026-12-09-feedback74.git-bundle.part04 scoresbox-2026-12-09-feedback74.git-bundle
+```
+
+Склейка проверена: результат побайтово идентичен исходному бандлу
+(sha256 `a3d6ac3e…`), из него поднимается чистый клон (180/0, tsc 0).
+
+**Если у вас уже стоит v1.0.73** — качайте только инкрементальный
+бандл `scoresbox-2026-12-09-feedback74-inc.git-bundle` (~11 КБ),
+полный не нужен.
+
 ## Применить и задеплоить
 
-Полный бандл (клон «с нуля»):
+Полный бандл (клон «с нуля», после склейки частей):
 
 ```bash
 git clone scoresbox-2026-12-09-feedback74.git-bundle scoresbox && cd scoresbox
