@@ -457,10 +457,13 @@ function FeaturedMatch({ match, kind }: { match: MatchDTO; kind: "hot" | "best" 
         {/* АДАПТИВ: мобайл (<sm) — команды друг под другом слева, счёт по
             цифре справа (бейдж «растворяется» через display:contents);
             десктоп — «Хозяева [2:1] Гости» в одну строку. Команды — в
-            одну строку с truncate (полное имя — в тултипе) */}
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-xs font-normal text-ink sm:flex sm:items-center sm:justify-between sm:gap-2">
-          <span className="col-start-1 row-start-1 min-w-0 truncate sm:flex-1 sm:text-right" title={match.homeTeam.name}>{match.homeTeam.name}</span>
-          <span className="contents shrink-0 rounded-md bg-s2 px-2 py-0.5 text-xs font-bold tabular text-gold sm:flex sm:items-center sm:justify-center">
+            одну строку с truncate (полное имя — в тултипе).
+            v1.0.73 (feedback73): названия команд — важная информация:
+            12px БЕЛЫМ (ink) — «сделай информацию 12px и всю похожую
+            тоже», счёт-бейдж тоже 12px. */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-sm font-normal text-ink sm:flex sm:items-center sm:justify-between sm:gap-2">
+          <span className="col-start-1 row-start-1 min-w-0 truncate font-medium sm:flex-1 sm:text-right" title={match.homeTeam.name}>{match.homeTeam.name}</span>
+          <span className="contents shrink-0 rounded-md bg-s2 px-2 py-0.5 text-sm font-bold tabular text-gold sm:flex sm:items-center sm:justify-center">
             {score ? (
               <>
                 <span className="col-start-2 row-start-1 flex items-center justify-end sm:justify-center">{score.home}</span>
@@ -476,7 +479,7 @@ function FeaturedMatch({ match, kind }: { match: MatchDTO; kind: "hot" | "best" 
               </span>
             )}
           </span>
-          <span className="col-start-1 row-start-2 min-w-0 truncate sm:flex-1" title={match.awayTeam.name}>{match.awayTeam.name}</span>
+          <span className="col-start-1 row-start-2 min-w-0 truncate font-medium sm:flex-1" title={match.awayTeam.name}>{match.awayTeam.name}</span>
         </div>
         <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink3">
           <span>{match.round ? `${match.round}-й тур` : ""}</span>

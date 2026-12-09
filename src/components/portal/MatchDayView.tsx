@@ -243,7 +243,7 @@ export default function MatchDayView({ format, version, initialDay, infeedBanner
                   {l.league.name}
                 </button>
               ) : (
-                <span className="min-w-0 break-words text-[13px] font-bold text-ink2">{l.league.name}</span>
+                <span className="min-w-0 break-words text-[13px] font-bold text-ink">{l.league.name}</span>
               )}
               {l.season.name && <span className="text-xs text-ink3">{l.season.name}</span>}
             </span>
@@ -352,11 +352,12 @@ function MatchRow({ m }: { m: LivescoreMatchDTO }) {
   const hot = m.status === "LIVE" ? "text-live" : m.status === "WALKOVER" ? "text-amber-400" : m.status === "COMPLETED" ? "text-ok" : null;
   const digit = (win: boolean, empty: boolean) =>
     hot ?? (empty ? "text-ink3" : win ? "text-ink" : "text-ink2");
-  // имя (v1.0.68 feedback68): 12px (на размер меньше) и БЕЛЫМ всегда —
-  // тёмно-серые названия читались плохо; приоритет команды над свечением
+  // имя (v1.0.73 feedback73): 12px (text-sm после сдвига шкалы
+  // feedback72: text-xs стал 11px) и БЕЛЫМ всегда — важная информация
+  // светлым; приоритет команды над свечением
   const nameCls = (win: boolean) =>
     cn(
-      "min-w-0 break-words text-xs leading-[18px]",
+      "min-w-0 break-words text-sm leading-[18px]",
       m.status === "LIVE" && "font-semibold",
       "text-ink"
     );
@@ -408,7 +409,7 @@ function MatchRow({ m }: { m: LivescoreMatchDTO }) {
             13px/700 tabular — «2:1» одним бейджем */}
         <span
           className={cn(
-            "flex shrink-0 items-center justify-center rounded-md bg-s2 px-2.5 py-1 tabular text-xs font-bold",
+            "flex shrink-0 items-center justify-center rounded-md bg-s2 px-2.5 py-1 tabular text-sm font-bold",
             hot ?? "text-ink"
           )}
           title="Счёт матча"

@@ -657,7 +657,7 @@ function PreviewTab({ m, standings, h2h, missing, signals, insights }: {
                     </span>
                     <span className="w-14 shrink-0 text-xs text-ink3">{fmtShortDate(g.kickoff)}</span>
                     {/* имена переносятся (в две строки на мобиле), не режутся */}
-                    <span className="min-w-0 flex-1 break-words text-ink2">
+                    <span className="min-w-0 flex-1 break-words text-sm text-ink">
                       <span className="max-sm:block max-sm:break-words">{g.homeTeam.name}</span>
                       <span className="max-sm:hidden"> — </span>
                       <span className="max-sm:block max-sm:break-words">{g.awayTeam.name}</span>
@@ -688,7 +688,7 @@ function PreviewTab({ m, standings, h2h, missing, signals, insights }: {
                 <div key={team.id} className="rounded-lg border border-sline/50 p-3">
                   <button className="mb-2 flex w-full items-center gap-2 rounded-md px-1 py-1 text-left hover:text-gold" onClick={() => navigate(`/team/${team.id}`)}>
                     <Crest name={team.name} id={team.id} logoUrl={m.homeTeam.id === team.id ? m.homeTeam.logoUrl : m.awayTeam.logoUrl} size="sm" />
-                    <span className="text-[13px] font-bold text-ink2">{team.name}</span>
+                    <span className="text-sm font-bold text-ink">{team.name}</span>
                   </button>
                   {entries.length === 0 ? null : (
                     entries.map((e) => (
@@ -771,7 +771,7 @@ function RefereeBlock({ m, referee }: {
               >
                 <Avatar name={o.person.name} id={o.person.id} size="xs" />
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words text-[13px] font-medium text-ink2">{o.person.name}</span>
+                  <span className="block break-words text-sm font-medium text-ink">{o.person.name}</span>
                   <span className="block text-xs text-ink3">{ROLE_NAMES[o.role] ?? o.role}</span>
                 </span>
               </button>

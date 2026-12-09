@@ -120,7 +120,7 @@ export default function CalendarView({ seasonId, version, onOpenMatch }: { seaso
                    *  обе стороны, счёт — фиксированная колонка по центру →
                    *  у всех строк цифры на одной вертикали (feedback67) */}
                   <span className="contents text-sm font-medium md:order-2 md:flex md:min-w-[180px] md:flex-1 md:items-center md:gap-2">
-                    <span className="col-start-1 row-start-2 min-w-0 truncate text-ink2 md:flex-1 md:text-right">{m.homeTeam.name}</span>
+                    <span className="col-start-1 row-start-2 min-w-0 truncate text-ink md:flex-1 md:text-right">{m.homeTeam.name}</span>
                     {/* счёт: цифры в фиксированных полуколонках (w-5) по обе
                      *  стороны двоеточия → двоеточие ВСЕГДА на одной вертикали,
                      *  у любого количества цифр (10:9 не сдвигает «:») */}
@@ -135,7 +135,7 @@ export default function CalendarView({ seasonId, version, onOpenMatch }: { seaso
                         {score ? score.away : "—"}
                       </span>
                     </span>
-                    <span className="col-start-1 row-start-3 min-w-0 truncate text-ink2 md:flex-1">{m.awayTeam.name}</span>
+                    <span className="col-start-1 row-start-3 min-w-0 truncate text-ink md:flex-1">{m.awayTeam.name}</span>
                   </span>
                   {/* v1.0.69 (feedback69): колонки стадиона и судьи УБРАНЫ
                       из календаря лиги — место проведения и судейскую

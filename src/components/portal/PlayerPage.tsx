@@ -215,7 +215,7 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
                 </span>
               )}
               {currentReg && (
-                <button className="flex items-center gap-1.5 text-ink2 hover:text-gold" onClick={() => navigate(`/team/${currentReg.team.id}`)}>
+                <button className="flex items-center gap-1.5 font-medium text-ink hover:text-gold" onClick={() => navigate(`/team/${currentReg.team.id}`)}>
                   <Crest name={currentReg.team.name} id={currentReg.team.id} logoUrl={currentReg.team.logoUrl} size="xs" />
                   {currentReg.team.name}
                   {currentNumber && <span className="font-mono text-ink3">№{currentNumber}</span>
@@ -333,7 +333,7 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
                         className="flex w-full items-center gap-3 rounded-lg bg-s2/40 px-3 py-2 text-left text-sm hover:bg-s2/80"
                       >
                         <span className="w-20 shrink-0 text-xs text-ink3">{fmtShortDate(m.kickoff)}</span>
-                        <span className="min-w-0 flex-1 break-words font-medium text-ink2">{m.home} — {m.away}</span>
+                        <span className="min-w-0 flex-1 break-words font-medium text-ink">{m.home} — {m.away}</span>
                         <span
                           className={cn(
                             "shrink-0 font-mono text-sm font-bold",
@@ -433,7 +433,7 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
                           className="flex w-full items-center gap-2 rounded-lg bg-s2/40 px-3 py-2 text-left text-sm hover:bg-s2/80"
                         >
                           <EventIcon type={e.type} />
-                          <span className="min-w-0 flex-1 break-words text-xs text-ink2">{e.match.home} — {e.match.away}</span>
+                          <span className="min-w-0 flex-1 break-words text-xs text-ink">{e.match.home} — {e.match.away}</span>
                           <span className="ml-auto shrink-0 font-mono text-xs text-ink3">
                             {e.isAssist ? `ассист ${eventMinute(e)}` : e.type === "GOAL" || e.type === "PENALTY" ? `гол ${eventMinute(e)}` : `${EVENT_LABELS[e.type] ?? e.type} ${eventMinute(e)}`}
                           </span>

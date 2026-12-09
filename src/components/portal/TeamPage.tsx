@@ -139,7 +139,7 @@ export default function TeamPage({ teamId, version = 0, initial }: { teamId: str
                   >
                     <BallIcon className="h-3 w-3" />
                     <span className="shrink-0">бомбардир:</span>
-                    <span className="min-w-0 break-words font-bold text-ink2">{top.topScorer.name} ({top.topScorer.goals})</span>
+                    <span className="min-w-0 break-words font-bold text-ink">{top.topScorer.name} ({top.topScorer.goals})</span>
                     {top.topScorer.out && <UserX className="h-3 w-3 shrink-0" />}
                   </button>
                 )}
@@ -191,7 +191,7 @@ export default function TeamPage({ teamId, version = 0, initial }: { teamId: str
                       >
                         <UserCog className="h-4 w-4 shrink-0 text-amber-300" />
                         <Avatar name={c.name} id={c.id} photoUrl={c.photoUrl} size="xs" />
-                        <span className="min-w-0 flex-1 break-words text-[13px] font-semibold text-ink">{c.name}</span>
+                        <span className="min-w-0 flex-1 break-words text-sm font-semibold text-ink">{c.name}</span>
                         <span className="shrink-0 text-[11px] text-ink3">тренерский штаб</span>
                         {isNew && (
                           <span className="shrink-0 rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[11px] font-bold text-amber-300">новый</span>
@@ -261,7 +261,7 @@ export default function TeamPage({ teamId, version = 0, initial }: { teamId: str
                 <button
                   key={m.id}
                   onClick={() => navigate(`/match/${m.id}`)}
-                  className="flex w-full items-center gap-2.5 rounded-lg border border-sline/50 bg-s2/30 px-3 py-2 text-left text-[13px] hover:border-gold/40"
+                  className="flex w-full items-center gap-2.5 rounded-lg border border-sline/50 bg-s2/30 px-3 py-2 text-left text-sm hover:border-gold/40"
                 >
                   <span
                     className={cn(
@@ -276,12 +276,15 @@ export default function TeamPage({ teamId, version = 0, initial }: { teamId: str
                     {time.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", timeZone: "Europe/Moscow" })}
                   </span>
                   <Crest name={rival.name} id={rival.id} logoUrl={rival.logoUrl} size="xs" />
-                  <span className="min-w-0 flex-1 break-words text-ink2">
-                    <span className="text-ink3">{isHome ? "дома vs" : "в гостях у"}</span> {rival.name}
+                  {/* v1.0.73 (feedback73): соперник — важная информация,
+                      белым (ink); «дома vs / в гостях у» — второстепенное,
+                      серым ink3 */}
+                  <span className="min-w-0 flex-1 break-words text-sm text-ink">
+                    <span className="text-xs text-ink3">{isHome ? "дома vs" : "в гостях у"}</span> {rival.name}
                   </span>
                   <span
                     className={cn(
-                      "shrink-0 tabular text-[13px] font-bold",
+                      "shrink-0 tabular text-sm font-bold",
                       m.status === "WALKOVER" ? "text-amber-400" : m.status === "LIVE" ? "text-live" : score ? "text-ok" : "text-ink3"
                     )}
                     title={m.status === "WALKOVER" ? "Техническое поражение" : m.status === "LIVE" ? "Матч идёт" : score ? "Сыгран" : "Запланирован"}
@@ -312,7 +315,7 @@ export default function TeamPage({ teamId, version = 0, initial }: { teamId: str
                   {s.position}
                 </span>
                 <div className="min-w-0">
-                  <p className="break-words text-[13px] font-semibold text-ink">{s.season.league.name}</p>
+                  <p className="break-words text-sm font-semibold text-ink">{s.season.league.name}</p>
                   <p className="text-xs text-ink3">{s.season.name}</p>
                 </div>
                 <div className="ml-auto flex flex-wrap items-center gap-3 text-center tabular text-xs text-ink2">
@@ -330,8 +333,9 @@ export default function TeamPage({ teamId, version = 0, initial }: { teamId: str
   );
 }
 
-/** Строка игрока состава (FS-паттерн, директива): номер в боксе 24px
- *  серым · аватар · имя 13px (переносится, НЕ усекается) · «отзаявлен». */
+/** Строка игрока состава (feedback73): номер серым (ink3) — вто-
+ *  ростепенное, аватар, ИМЯ — 12px БЕЛЫМ (ink, важная информация),
+ *  переносится, НЕ усекается; «отзаявлен» — 11px янтарным. */
 function PlayerRow({ p }: { p: { id: string; name: string; photoUrl?: string | null; number: number | null; endDate: string | null } }) {
   return (
     <button
@@ -340,7 +344,7 @@ function PlayerRow({ p }: { p: { id: string; name: string; photoUrl?: string | n
     >
       <span className="w-6 shrink-0 text-center tabular text-xs text-ink3">{p.number ?? "—"}</span>
       <Avatar name={p.name} id={p.id} photoUrl={p.photoUrl} size="xs" />
-      <span className="min-w-0 flex-1 break-words text-[13px] text-ink2">{p.name}</span>
+      <span className="min-w-0 flex-1 break-words text-sm text-ink">{p.name}</span>
       {p.endDate && <span className="shrink-0 text-[11px] text-amber-400">отзаявлен</span>}
     </button>
   );
