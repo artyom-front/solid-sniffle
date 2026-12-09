@@ -90,3 +90,8 @@ server.log
 /scripts/analytics-body.pdf
 /scripts/pdf-cover.pdf
 backups/
+
+# feedback73: git-бандлы поставки НЕ версионируются (иначе каждый бандл
+# запечатывает в историю предыдущие — размер растёт экспоненциально,
+# v1.0.73 распух до 595 МБ из-за платформенного коммита d9e651e)
+public/download/*.git-bundle
