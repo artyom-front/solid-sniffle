@@ -1,34 +1,37 @@
-# Поставка SCORESBOX — v1.0.71 «feedback71» (08.12.2026)
+# Поставка SCORESBOX — v1.0.72 «feedback72» (09.12.2026)
 
-**Что это:** типографика всего сайта приведена к шкале FlashScore
-(присланная вами таблица `.brand--flashscore` взята за канон): базовый
-кегль **13px** вместо 16px, вся именованная шкала Tailwind
-переградуирована (sm=13, base=14, lg=16, xl=18, 2xl=20, 3xl=22),
-счёт — моноширинным шрифтом (аналог FS_Numbers), веса — только
-400/700. Страницы стали плотнее и «взрослее», как у FlashScore.
+**Что это:** мобильные таблицы и компактность по вашему фидбеку:
+таблица матча/лиги на мобиле — настоящие колонки **М / Р / О с
+подписями** (без «уезжающих вниз» данных), шапка матча — **2 строки**
+вместо трёх, точки-разделители «·» убраны по всему сайту, вратари —
+единая строка как у бомбардиров (подписи «Матчи»/«Сухие»), шрифты
+уменьшены: **текст 12px, подписи 10–11px**, основной текст — белым.
 
 > ✅ **МИГРАЦИЙ НЕТ.** Деплой — обычный `git push`, ничего применять
 > не нужно.
 
-## 1. Новая типографическая шкала (канон FlashScore)
+## 1. Таблицы на мобильном (М / Р / О)
 
-Токены Tailwind в `globals.css` переградуированы под присланный
-брендбук: `xs` 12/14, `sm` **13/16** (тело сайта), `base` 14/18,
-`lg` 16/20, `xl` 18/24, `2xl` 20/24 (scores-heading-02), `3xl`
-**22/28** (scores-heading-01 = заголовки страниц h1), `4xl` 26/34,
-`5xl` 32/42. Body — 13px/16px, ровно как `body` у FlashScore.
-Отступы (spacing) не изменились — они считаются от html, а не от body.
+В таблице матча (вкладка «Таблица») и турнирной таблице лиги: заголовки
+колонок видны и на мобиле; <480px — короткие колонки **М** (матчи),
+**Р** (разница голов), **О** (очки); ≥480px — полные И / В-Н-П / РМ / О.
+Убрана вторая строка «В-Н-П 1-0-0 · РМ +2» под командой.
 
-## 2. Ключевые поверхности
+## 2. Шапка матча — 2 строки на мобиле
 
-- **Шапка матча**: имена команд 14px/700 (scores-heading-05), счёт
-  **20px моноширинным Geist Mono** (score04 — аналог FS_Numbers);
-- **Заголовки страниц** (лига/команда/игрок/стадион/404/500): 22px/700;
-  вес 900 больше не используется — у FlashScore максимум 700;
-- **Статистика** (плитки профилей, h2h, счёт-бокс на главной):
-  18px/700 — директива «статы 18px/700» сохранена;
-- **Админка**: счёт в редакторе протокола 30→26px (score03);
-- Счёт в строках матчей, подписи, табы — уже совпадали со шкалой FS.
+Вместо трёхэтажной: [эмблема | имя 12px | счёт 12px mono] × 2, статус
+(время/минута) — компактно между строками. Высота ~81px вместо ~132px,
+названия команд не сокращаются.
+
+## 3. Чистка и единый стиль
+
+- Точки-разделители «·» убраны по всему сайту (33 замены в 13 файлах);
+- «Главный судья матча · профиль» → «Главный судья — профиль»;
+- янтарное пояснение о техпоражениях в статистике убрано;
+- вратари: единая строка-ряд как у бомбардиров, подписи «Матчи» и
+  «Сухие» под цифрами (были переносы ФИО на 5+ строк);
+- команды в таблицах — белым (основной текст), второстепенное — серым;
+- шрифты: тело 12px, подписи 11px, пометки 10px (h1 страниц 22px).
 
 ## Верификация (чистый клон бандла = шаги CI)
 
@@ -37,11 +40,11 @@
 --audit-level=critical` → 0 · check-deps 0 · typecheck 0 · lint 0 ·
 **bun test 176 pass**.
 
-Гейты: typecheck 0, eslint 0, bun test **176 pass / 0 fail**;
-браузерная приёмка (замеры computed-стилей): body 13px/16px,
-text-xs=12, text-sm=13, h1 лиги 22px/700, шапка матча — имена 14px/700,
-счёт 20px/700 Geist Mono; 375px (мобильный) — главная, лига и матч
-без горизонтального переполнения; home/admin HTTP 200.
+Гейты: typecheck 0, eslint 0, bun test **176 pass / 0 fail** (в чистом
+клоне из бандла); браузерная приёмка 375px: шапка матча 2 строки 81px
+(имя 12px/700 белым, счёт 12px mono), таблица с подписями М/И/В-Н-П/Р/РМ/О,
+вратари — строка 64px с подписями «Матчи»/«Сухие», видимых «·» — 0,
+горизонтального переполнения нет; home/admin/match/league HTTP 200.
 
 ## Применить и задеплоить (PowerShell, папка вашего клона)
 
@@ -49,33 +52,33 @@ text-xs=12, text-sm=13, h1 лиги 22px/700, шапка матча — имен
 проде v1.0.65 или новее:
 
 ```bash
-git fetch "$HOME\Downloads\scoresbox-2026-12-08-feedback71-inc.git-bundle" main
+git fetch "$HOME\Downloads\scoresbox-2026-12-09-feedback72-inc.git-bundle" main
 git log --oneline -3 FETCH_HEAD   # «SCORESBOX 2026-12-08 feedback71: v1.0.71 …»
 git log FETCH_HEAD..main          # ПУСТО = терять нечего, безопасно
 git reset --hard FETCH_HEAD && git push --force origin main
-git tag v1.0.71 && git push origin v1.0.71
+git tag v1.0.72 && git push origin v1.0.72
 ```
 
 **Вариант Б — полный бандл (вся история, ~47 МБ):**
 
 ```bash
-git fetch "$HOME\Downloads\scoresbox-2026-12-08-feedback71.git-bundle" main
+git fetch "$HOME\Downloads\scoresbox-2026-12-09-feedback72.git-bundle" main
 git log FETCH_HEAD..main           # ПУСТО = терять нечего, безопасно
 git reset --hard FETCH_HEAD && git push --force origin main
-git tag v1.0.71 && git push origin v1.0.71
+git tag v1.0.72 && git push origin v1.0.72
 ```
 
 ⚠️ Перед `reset --hard`: если `git log FETCH_HEAD..main` НЕ пуст —
-спрячьте свои коммиты: `git branch backup/pre-v1071 main`, потом reset.
+спрячьте свои коммиты: `git branch backup/pre-v1072 main`, потом reset.
 
 Деплой — обычный (миграций нет). После деплоя: Actions зелёный;
-`/api/health` → `"version":"1.0.71"`.
+`/api/health` → `"version":"1.0.72"`.
 
 ## Архив поставок (ссылки действуют всегда)
 
 | Версия | Бандл | Что внутри |
 |---|---|---|
-| **v1.0.70** (текущая) | `scoresbox-2026-12-08-feedback71.git-bundle` (+ `-inc`) | фикс flaky-теста из CI v1.0.69 (fetchedAt, только тест; миграций нет) |
+| **v1.0.70** (текущая) | `scoresbox-2026-12-09-feedback72.git-bundle` (+ `-inc`) | фикс flaky-теста из CI v1.0.69 (fetchedAt, только тест; миграций нет) |
 | v1.0.69 | `scoresbox-2026-12-08-feedback69.git-bundle` (+ `-inc`) | календарь лиги без судьи/стадиона (командам отдано место), «Топ игроков»: мяч в заголовке + возвращена нумерация (миграций нет) |
 | v1.0.68 | `scoresbox-2026-12-08-feedback68.git-bundle` (+ `-inc`) | белые команды 12px по всему клиенту, стадион/судья убраны с главной, карточки в одну строку, превью 12px, таблица М/О, без «ПЕНАЛЬТИ.РФ» (миграций нет) |
 | v1.0.67 | `scoresbox-2026-12-04-feedback67.git-bundle` (+ `-inc`) | ясный Merge/тёзки + предупреждение «судья vs клубный», импорт 800px, стадион из справочника, чистый клиент (даты/статусы цветом/ровные колонки) |
@@ -90,10 +93,12 @@ git tag v1.0.71 && git push origin v1.0.71
 
 **Прямые ссылки (панель /download/):**
 
-- v1.0.71 (полный): https://preview-chat-d2608ef6-93f5-4d0d-bfb4-6435f0304186.space-z.ai/download/scoresbox-2026-12-08-feedback71.git-bundle
-- v1.0.71 (инкрементальный, от v1.0.65): https://preview-chat-d2608ef6-93f5-4d0d-bfb4-6435f0304186.space-z.ai/download/scoresbox-2026-12-08-feedback71-inc.git-bundle
-- v1.0.70 (полный): https://preview-chat-d2608ef6-93f5-4d0d-bfb4-6435f0304186.space-z.ai/download/scoresbox-2026-12-08-feedback71.git-bundle
-- v1.0.70 (инкрементальный, от v1.0.65): https://preview-chat-d2608ef6-93f5-4d0d-bfb4-6435f0304186.space-z.ai/download/scoresbox-2026-12-08-feedback71-inc.git-bundle
+- v1.0.72 (полный): https://preview-chat-d2608ef6-93f5-4d0d-bfb4-6435f0304186.space-z.ai/download/scoresbox-2026-12-09-feedback72.git-bundle
+- v1.0.72 (инкрементальный, от v1.0.71): https://preview-chat-d2608ef6-93f5-4d0d-bfb4-6435f0304186.space-z.ai/download/scoresbox-2026-12-09-feedback72-inc.git-bundle
+- v1.0.71 (полный): https://preview-chat-d2608ef6-93f5-4d0d-bfb4-6435f0304186.space-z.ai/download/scoresbox-2026-12-09-feedback72.git-bundle
+- v1.0.71 (инкрементальный, от v1.0.65): https://preview-chat-d2608ef6-93f5-4d0d-bfb4-6435f0304186.space-z.ai/download/scoresbox-2026-12-09-feedback72-inc.git-bundle
+- v1.0.70 (полный): https://preview-chat-d2608ef6-93f5-4d0d-bfb4-6435f0304186.space-z.ai/download/scoresbox-2026-12-09-feedback72.git-bundle
+- v1.0.70 (инкрементальный, от v1.0.65): https://preview-chat-d2608ef6-93f5-4d0d-bfb4-6435f0304186.space-z.ai/download/scoresbox-2026-12-09-feedback72-inc.git-bundle
 - v1.0.69 (полный): https://preview-chat-d2608ef6-93f5-4d0d-bfb4-6435f0304186.space-z.ai/download/scoresbox-2026-12-08-feedback69.git-bundle
 - v1.0.69 (инкрементальный, от v1.0.65): https://preview-chat-d2608ef6-93f5-4d0d-bfb4-6435f0304186.space-z.ai/download/scoresbox-2026-12-08-feedback69-inc.git-bundle
 - v1.0.68 (полный): https://preview-chat-d2608ef6-93f5-4d0d-bfb4-6435f0304186.space-z.ai/download/scoresbox-2026-12-08-feedback68.git-bundle
