@@ -104,7 +104,7 @@ export default function CalendarView({ seasonId, version, onOpenMatch }: { seaso
                   {/* дата·время (+ компактная пометка статуса, если нестандартный):
                       мобайл — строка 1 слева; десктоп — колонка слева */}
                   <span className="col-start-1 row-start-1 flex min-w-0 flex-col items-start gap-0.5 md:order-1 md:w-28 md:shrink-0" title={`${dateLong}, ${time} — ${scoreTitle}`}>
-                    <span className="truncate whitespace-nowrap text-xs tabular text-ink3">{dateShort} · {time}</span>
+                    <span className="truncate whitespace-nowrap text-xs tabular text-ink3">{dateShort} {time}</span>
                     {m.status === "LIVE" && (
                       <span className="rounded bg-live/15 px-1.5 py-0.5 text-[10px] font-bold leading-none text-live">LIVE</span>
                     )}

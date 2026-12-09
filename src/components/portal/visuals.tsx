@@ -99,9 +99,9 @@ export function FormatChip({ format, className }: { format: string; className?: 
   const color = FORMAT_COLORS[format] ?? "#8899aa";
   const title =
     format === "F11"
-      ? "Большой футбол · 11 игроков × 11 игроков"
+      ? "Большой футбол, 11 игроков × 11 игроков"
       : format === "FUTSAL"
-        ? "Мини-футбол (футзал) · 5×5 в зале"
+        ? "Мини-футбол (футзал), 5×5 в зале"
         : `Формат ${FORMAT_LABELS[format] ?? format}`;
   return (
     <span

@@ -273,7 +273,7 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
               )}
             >
               {t.label}
-              {t.count != null && <span className="ml-1 text-xs font-normal text-ink3">· {t.count}</span>}
+              {t.count != null && <span className="ml-1 text-xs font-normal text-ink3">{t.count}</span>}
               {tab === t.id && <span className="absolute inset-x-3 bottom-0 h-0.5 bg-gold" />}
             </button>
           ))}
@@ -380,7 +380,7 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
                     <tbody>
                       {p.coach.seasons.map((s, i) => (
                         <tr key={i} className="border-b border-sline/40 last:border-b-0">
-                          <td className="break-words px-2 py-2 text-ink2">{s.season.league} · {s.season.name}</td>
+                          <td className="break-words px-2 py-2 text-ink2">{s.season.league} {s.season.name}</td>
                           <td className="break-words px-2 py-2">
                             <button className="font-medium text-ink hover:text-gold" onClick={() => navigate(`/team/${s.team.id}`)}>{s.team.name}</button>
                           </td>
@@ -412,7 +412,7 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
                           <UserCog className="mr-1 h-3 w-3" />тренер
                         </Badge>
                       )}
-                      <span className="hidden text-xs text-ink3 sm:inline">{r.season.league} · {r.season.name}</span>
+                      <span className="hidden text-xs text-ink3 sm:inline">{r.season.league} {r.season.name}</span>
                       <span className="ml-auto text-xs text-ink3">
                         {fmtShortDate(r.startDate)} — {r.endDate ? fmtShortDate(r.endDate) : "н.в."}
                       </span>
@@ -460,7 +460,7 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
                   <thead className="hidden border-b border-sline/60 text-[11px] uppercase tracking-[0.6px] text-ink3 min-[480px]:table-header-group">
                     <tr>
                       <th className="px-2 py-2 text-left font-semibold">Команда</th>
-                      <th className="px-2 py-2 text-left font-semibold">Лига · сезон</th>
+                      <th className="px-2 py-2 text-left font-semibold">Лига, сезон</th>
                       <th className="w-10 px-2 py-2 text-center font-semibold" title="Матчи">И</th>
                       <th className="w-10 px-2 py-2 text-center font-semibold" title="Голы">Г</th>
                       <th className="w-10 px-2 py-2 text-center font-semibold" title="Пенальти">П</th>
@@ -489,11 +489,11 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
                           {/* этаж 2 (Р-25): лига 11px серым под именем команды;
                               А/ЖК/КК/пен — рядом, без скрытых колонок */}
                           <p className="mt-0.5 break-words text-[11px] text-ink3 min-[480px]:hidden">
-                            {s.season.league} · {s.season.name}
-                            {s.stats.penalties > 0 && ` · пен ${s.stats.penalties}`}
-                            {s.stats.assists > 0 && ` · А ${s.stats.assists}`}
-                            {s.stats.yellowCards > 0 && ` · ЖК ${s.stats.yellowCards}`}
-                            {s.stats.redCards > 0 && ` · КК ${s.stats.redCards}`}
+                            {s.season.league} {s.season.name}
+                            {s.stats.penalties > 0 && `, пен ${s.stats.penalties}`}
+                            {s.stats.assists > 0 && `, А ${s.stats.assists}`}
+                            {s.stats.yellowCards > 0 && `, ЖК ${s.stats.yellowCards}`}
+                            {s.stats.redCards > 0 && `, КК ${s.stats.redCards}`}
                           </p>
                         </td>
                         <td className="hidden px-2 py-2.5 min-[480px]:table-cell">

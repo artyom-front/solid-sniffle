@@ -37,7 +37,7 @@ export default function TeamsView({ seasonId, version }: { seasonId: string; ver
             </div>
             <p className="mt-3 font-semibold text-ink group-hover:text-gold">{t.name}</p>
             <p className="flex items-center gap-1 text-xs text-ink3">
-              <MapPin className="h-3 w-3" /> {t.clubName}{t.city ? ` · ${t.city}` : ""}
+              <MapPin className="h-3 w-3" /> {t.clubName}{t.city ? `, ${t.city}` : ""}
             </p>
             <p className="mt-1 flex items-center gap-1 text-xs text-ink3">
               <Users className="h-3 w-3" /> {t.players.filter((p) => !p.endDate).length} в заявке

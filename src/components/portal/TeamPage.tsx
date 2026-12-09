@@ -120,7 +120,7 @@ export default function TeamPage({ teamId, version = 0, initial }: { teamId: str
               {(team.city ?? team.club?.city) && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{team.city ?? team.club?.city}</span>}
               {current && (
                 <button className="hover:text-gold" onClick={() => navigate(`/league/${current.season.league.id}`)}>
-                  {current.season.league.name} · {FORMAT_LABELS[current.season.league.format] ?? current.season.league.format}
+                  {current.season.league.name} {FORMAT_LABELS[current.season.league.format] ?? current.season.league.format}
                 </button>
               )}
             </p>
@@ -129,7 +129,7 @@ export default function TeamPage({ teamId, version = 0, initial }: { teamId: str
               <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                 {top.form && <FormBadges form={top.form.slice(-5)} />}
                 <span className="text-xs text-ink2">
-                  <span className="font-bold text-ink">{top.position}</span> место · <span className="font-bold text-ink">{top.points}</span> очк.
+                  <span className="font-bold text-ink">{top.position}</span> место <span className="font-bold text-ink">{top.points}</span> очк.
                 </span>
                 {top.topScorer && (
                   <button
@@ -139,7 +139,7 @@ export default function TeamPage({ teamId, version = 0, initial }: { teamId: str
                   >
                     <BallIcon className="h-3 w-3" />
                     <span className="shrink-0">бомбардир:</span>
-                    <span className="min-w-0 break-words font-bold text-ink2">{top.topScorer.name} · {top.topScorer.goals}</span>
+                    <span className="min-w-0 break-words font-bold text-ink2">{top.topScorer.name} ({top.topScorer.goals})</span>
                     {top.topScorer.out && <UserX className="h-3 w-3 shrink-0" />}
                   </button>
                 )}
@@ -170,7 +170,7 @@ export default function TeamPage({ teamId, version = 0, initial }: { teamId: str
         {current && (
           <div className="overflow-hidden rounded-lg border border-sline bg-s1">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sline/60 bg-s2/40 px-3 py-2.5">
-              <p className="text-[13px] font-bold text-ink">Состав · {current.season.name}</p>
+              <p className="text-[13px] font-bold text-ink">Состав {current.season.name}</p>
               <span className="text-[11px] text-ink3">{current.players.filter((p) => !p.endDate).length} в заявке</span>
             </div>
             <div className="p-3">
@@ -270,7 +270,7 @@ export default function TeamPage({ teamId, version = 0, initial }: { teamId: str
                     )}
                     title={res === "W" ? "Победа" : res === "L" ? "Поражение" : res === "D" ? "Ничья" : "Не сыгран"}
                   >
-                    {res ?? "·"}
+                    {res ?? "—"}
                   </span>
                   <span className="w-14 shrink-0 tabular text-xs text-ink3">
                     {time.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", timeZone: "Europe/Moscow" })}

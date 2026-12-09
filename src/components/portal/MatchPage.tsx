@@ -195,8 +195,12 @@ export default function MatchPage({ matchId, initial }: Props) {
           <HeroScore digit={score ? score.away : null} status={m.status} win={!!score && score.away > score.home} />
         </div>
 
-        {/* МОБАЙЛ (<768px): команда → статус → команда */}
-        <div data-match-hero-body className="px-3 py-2.5 min-[768px]:hidden">
+        {/* МОБАЙЛ (<768px), v1.0.72 (feedback72): ровно ДВЕ строки —
+            [лого | имя 12px | счёт] × 2, статус (время/минута) —
+            компактной строкой МЕЖДУ ними по центру, без отдельной
+            трёхэтажной простройки; названия команд не сокращаются
+            (break-words), вся шапка ~88px */}
+        <div data-match-hero-body className="px-3 py-2 min-[768px]:hidden">
           <HeroTeamRow
             teamId={m.homeTeam.id}
             name={m.homeTeam.name}
@@ -205,8 +209,7 @@ export default function MatchPage({ matchId, initial }: Props) {
             win={!!score && score.home > score.away}
             status={m.status}
           />
-          {/* статусная строка на всю ширину, по центру; бейдж inline */}
-          <div className="flex min-h-[28px] flex-wrap items-center justify-center gap-x-2 gap-y-0.5 py-1 text-center">
+          <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 py-0.5 text-center">
             <MatchStatus m={m} kickoffTime={kickoffTime} />
             {signals?.important.flag && <ImportantBadge reason={signals.important.reason} />}
           </div>
@@ -313,10 +316,12 @@ function HeroTeamRow({
 }) {
   const color = status === "LIVE" ? "text-live" : digit == null ? "text-ink3" : win ? "text-gold" : "text-ink2";
   return (
-    <button className="flex w-full items-center gap-2.5 text-left" onClick={() => navigate(`/team/${teamId}`)}>
+    <button className="flex w-full items-center gap-2 text-left" onClick={() => navigate(`/team/${teamId}`)}>
       <Crest name={name} id={teamId} logoUrl={logoUrl} size="xs" />
-      <span className={cn("min-w-0 flex-1 break-words text-base font-bold leading-[18px]", status === "LIVE" || win ? "text-ink" : "text-ink2")}>{name}</span>
-      {digit != null && <span className={cn("shrink-0 font-mono text-lg font-bold tabular leading-[24px]", color)}>{digit}</span>}
+      {/* v1.0.72 (feedback72): имя — 12px белым (ink) всегда; серым —
+          только цифры счёта проигравшей (12px mono) */}
+      <span className="min-w-0 flex-1 break-words text-sm font-bold leading-[15px] text-ink">{name}</span>
+      {digit != null && <span className={cn("shrink-0 font-mono text-sm font-bold tabular leading-[15px]", color)}>{digit}</span>}
     </button>
   );
 }
@@ -363,9 +368,9 @@ function MatchStatus({ m, kickoffTime }: { m: NonNullable<MatchDetail["match"]>;
   if (m.status === "WALKOVER") {
     return (
       <p className="text-xs text-amber-400">
-        {m.walkoverType === "HOME" && `неявка хозяев · регламент ${m.regulationScore}:0`}
-        {m.walkoverType === "AWAY" && `неявка гостей · регламент ${m.regulationScore}:0`}
-        {m.walkoverType === "BOTH" && "обе неявки · 0:0"}
+        {m.walkoverType === "HOME" && `неявка хозяев, регламент ${m.regulationScore}:0`}
+        {m.walkoverType === "AWAY" && `неявка гостей, регламент ${m.regulationScore}:0`}
+        {m.walkoverType === "BOTH" && "обе неявки, 0:0"}
       </p>
     );
   }
@@ -462,7 +467,7 @@ function PreviewTab({ m, standings, h2h, missing, signals, insights }: {
             </span>
             {!m.isFriendly && (m.round || m.season?.name) && (
               <span className="block break-words text-xs text-ink2">
-                {[m.round ? `${m.round}-й тур` : null, m.season?.name ?? null].filter(Boolean).join(" · ")}
+                {[m.round ? `${m.round}-й тур` : null, m.season?.name ?? null].filter(Boolean).join(" ")}
               </span>
             )}
           </button>
@@ -500,7 +505,7 @@ function PreviewTab({ m, standings, h2h, missing, signals, insights }: {
               <p className="px-3 pt-1 text-xs text-ink3">
                 {sig && (sig.games ?? 0) > 0 && sig.position != null ? (
                   <>
-                    <span className="font-bold text-ink2">{sig.position} место</span> ·{" "}
+                    <span className="font-bold text-ink2">{sig.position} место</span>{" "}
                     <span className="font-bold text-ink2">{sig.points}</span> {pointsWord(sig.points ?? 0)} {lastMatchesWord(sig.games ?? 0)}
                   </>
                 ) : (
@@ -533,7 +538,7 @@ function PreviewTab({ m, standings, h2h, missing, signals, insights }: {
                   <StatLine
                     icon={<BallIcon className="h-3.5 w-3.5 shrink-0 text-gold" />}
                     label="бомбардир:"
-                    value={`${sig.topScorer.name} · ${sig.topScorer.goals}`}
+                    value={`${sig.topScorer.name} (${sig.topScorer.goals})`}
                     title="Лучший бомбардир команды в сезоне"
                   />
                 )}
@@ -617,7 +622,7 @@ function PreviewTab({ m, standings, h2h, missing, signals, insights }: {
             <div className="grid grid-cols-3 gap-2">
               <div className="rounded-lg bg-ok/10 px-3 py-2 text-center">
                 <p className="tabular text-xl font-bold leading-[24px] text-ok">{h2h.summary.homeWins}</p>
-                <p className="break-words text-[11px] font-medium uppercase tracking-[0.6px] text-ink3">победы · {m.homeTeam.name}</p>
+                <p className="break-words text-[11px] font-medium uppercase tracking-[0.6px] text-ink3">победы {m.homeTeam.name}</p>
               </div>
               <div className="rounded-lg bg-s2 px-3 py-2 text-center">
                 <p className="tabular text-xl font-bold leading-[24px] text-ink">{h2h.summary.draws}</p>
@@ -625,7 +630,7 @@ function PreviewTab({ m, standings, h2h, missing, signals, insights }: {
               </div>
               <div className="rounded-lg bg-live/10 px-3 py-2 text-center">
                 <p className="tabular text-xl font-bold leading-[24px] text-live">{h2h.summary.awayWins}</p>
-                <p className="break-words text-[11px] font-medium uppercase tracking-[0.6px] text-ink3">победы · {m.awayTeam.name}</p>
+                <p className="break-words text-[11px] font-medium uppercase tracking-[0.6px] text-ink3">победы {m.awayTeam.name}</p>
               </div>
             </div>
             <div className="mt-2 space-y-1">
@@ -648,7 +653,7 @@ function PreviewTab({ m, standings, h2h, missing, signals, insights }: {
                       )}
                       title={res === "W" ? `Победа ${m.homeTeam.name}` : res === "L" ? `Победа ${m.awayTeam.name}` : "Ничья"}
                     >
-                      {res ?? "·"}
+                      {res ?? "—"}
                     </span>
                     <span className="w-14 shrink-0 text-xs text-ink3">{fmtShortDate(g.kickoff)}</span>
                     {/* имена переносятся (в две строки на мобиле), не режутся */}
@@ -748,7 +753,7 @@ function RefereeBlock({ m, referee }: {
             <Avatar name={referee.name} id={referee.id} photoUrl={referee.photoUrl} size="md" />
             <span className="min-w-0 flex-1">
               <span className="block break-words font-bold text-ink">{referee.name}</span>
-              <span className="text-xs text-ink3">главный судья матча · профиль →</span>
+              <span className="text-xs text-ink3">главный судья — профиль →</span>
             </span>
             <Flag className="h-4 w-4 shrink-0 text-gold" />
           </button>
@@ -823,16 +828,21 @@ function StandingsTab({ standings, homeId, awayId }: { standings: StandingRowDTO
   return (
     <div className="p-3">
       {/* Таблица (Р-28): [# | команда | И | В-Н-П | РМ | О (+ форма ≥768)],
-          строки 36px, топ-3 — номер жёлтым, очки 13px/700. Мобильный
-          (<480px): [# | команда | И | О], В-Н-П и РМ — второй строкой
-          внутри ячейки команды; БЕЗ обрезаний и скрытых данных. */}
+          строки 36px, топ-3 — номер жёлтым, очки 13px/700.
+          v1.0.72 (feedback72): как в StandingsView — БЕЗ второй строки
+          В-Н-П под командой; на мобиле (<480px) настоящие колонки с
+          подписями: М (матчи), Р (разница голов), О (очки); ≥480px —
+          И / В-Н-П / РМ / О. Команды матча — белым жирным (row-hl),
+          остальные — белым обычным (ink); БЕЗ обрезаний. */}
       <table className="w-full text-xs min-[480px]:text-[13px]">
-        <thead className="hidden border-b border-sline/60 text-[11px] uppercase tracking-[0.6px] text-ink3 min-[480px]:table-header-group">
+        <thead className="border-b border-sline/60 text-[11px] uppercase tracking-[0.6px] text-ink3">
           <tr>
             <th className="w-6 px-1 py-2 text-center font-semibold">#</th>
             <th className="px-2 py-2 text-left font-semibold">Команда</th>
+            <th className="w-9 px-1 py-2 text-center font-semibold min-[480px]:hidden" title="Матчи">М</th>
             <th className="w-10 px-1 py-2 text-center font-semibold" title="Игры">И</th>
             <th className="w-16 px-1 py-2 text-center font-semibold" title="Победы-ничьи-поражения">В-Н-П</th>
+            <th className="w-9 px-1 py-2 text-center font-semibold min-[480px]:hidden" title="Разница мячей">Р</th>
             <th className="w-10 px-1 py-2 text-center font-semibold" title="Разница мячей">РМ</th>
             <th className="w-10 px-1 py-2 text-center font-semibold" title="Очки">О</th>
             <th className="hidden w-28 px-1 py-2 text-center font-semibold min-[768px]:table-cell" title="Последние 5 матчей">Форма</th>
@@ -854,19 +864,18 @@ function StandingsTab({ standings, homeId, awayId }: { standings: StandingRowDTO
                 <td className="px-1.5 max-sm:px-1.5">
                   <span className="flex items-center gap-2">
                     <Crest name={r.teamName} id={r.teamId} logoUrl={r.logoUrl} size="xs" />
-                    <span className={cn("min-w-0 break-words", hl ? "font-bold text-ink" : "font-medium text-ink2")}>{r.teamName}</span>
-                  </span>
-                  {/* мобайл: В-Н-П, мячи и форма — второй строкой под командой */}
-                  <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 tabular text-[11px] text-ink3 min-[480px]:hidden">
-                    <span>В-Н-П {r.wins}-{r.draws}-{r.losses}</span>
-                    <span title={`Забито ${r.goalsFor} : пропущено ${r.goalsAgainst}`}>
-                      РМ {r.goalDiff > 0 ? `+${r.goalDiff}` : r.goalDiff}
-                    </span>
-                    <FormBadges form={r.form.slice(-3)} />
+                    {/* v1.0.72: все команды — белым (ink); участники
+                        матча — жирным + row-hl */}
+                    <span className={cn("min-w-0 break-words", hl ? "font-bold text-ink" : "font-semibold text-ink")}>{r.teamName}</span>
                   </span>
                 </td>
-                <td className="px-1 text-center tabular text-ink2">{r.games}</td>
+                {/* мобайл (<480px): короткие колонки М / Р / О */}
+                <td className="px-1 text-center tabular text-ink min-[480px]:hidden">{r.games}</td>
+                <td className="px-1 text-center tabular text-ink">{r.games}</td>
                 <td className="hidden px-1 text-center tabular text-ink2 min-[480px]:table-cell">{r.wins}-{r.draws}-{r.losses}</td>
+                <td className="px-1 text-center tabular text-ink2 min-[480px]:hidden" title={`Забито ${r.goalsFor} : пропущено ${r.goalsAgainst}`}>
+                  {r.goalDiff > 0 ? `+${r.goalDiff}` : r.goalDiff}
+                </td>
                 <td className="hidden px-1 text-center tabular text-ink2 min-[480px]:table-cell" title={`Забито ${r.goalsFor} : пропущено ${r.goalsAgainst}`}>
                   {r.goalDiff > 0 ? `+${r.goalDiff}` : r.goalDiff}
                 </td>

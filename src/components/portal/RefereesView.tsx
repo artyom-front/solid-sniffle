@@ -38,7 +38,7 @@ export default function RefereesView({ seasonId, version }: { seasonId: string; 
               <Avatar name={r.name} id={r.personId} photoUrl={r.photoUrl} size="lg" />
               <div className="min-w-0">
                 <p className="truncate font-semibold leading-tight text-ink">{r.name}</p>
-                <p className="text-xs text-ink3">{r.matches} обслуженных матчей · профиль →</p>
+                <p className="text-xs text-ink3">{r.matches} обслуженных матчей — профиль →</p>
               </div>
             </div>
 
