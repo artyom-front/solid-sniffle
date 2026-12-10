@@ -1,20 +1,30 @@
-# Поставка SCORESBOX — v1.0.76 «feedback76» (10.12.2026)
+# Поставка SCORESBOX — v1.0.77 «feedback77» (10.12.2026)
 
-**Что это:** под турнирной таблицей больше нет пояснительных
-карточек «Технические поражения» и «Тай-брейки» — страница лиги
-стала заметно короче. Правила регламента при этом НЕ менялись:
-движок расчёта таблицы работает как раньше.
+**Что это:** автогол в протоколе матча отображается на стороне
+СОПЕРНИКА — команды, в чью пользу гол засчитан (как на futbol24).
+Пример из фидбека: автогол Куракова (ФК Чебоксары) теперь стоит
+на стороне СШ по футболу-2009. Счёт и так считался верно —
+исправлена только сторона строки в тайм-оси.
 
 > ✅ **МИГРАЦИЙ НЕТ.** Деплой — обычный `git push`, ничего применять
 > не нужно.
 
-## 1. Убраны info-карточки под таблицей
+## 1. Автогол — на стороне соперника
 
-Блоки «Технические поражения» и «Тай-брейки» (StandingsView)
-занимали ~150px на каждой странице лиги — удалены целиком, вместе
-с мёртвым кодом (import Info, TIE_LABELS, tie). Движок standings.ts
-не менялся: техпоражения, тай-брейки и очки считаются как раньше —
-убрана только разжёвка в интерфейсе.
+Раньше (feedback73) событие OWN_GOAL рендерилось на стороне команды
+автора, а очко — сопернику (Кураков/ФК Чебоксары оказывался слева).
+Теперь голы кладутся на сторону «кому засчитан»: новая
+goalBenefitsHome() повторяет XOR-правило computeScore. Карточки,
+замены и VAR не переворачиваются. Хранение не меняется: teamId
+события = команда автора. Правит сразу обе оси: вкладку «Протокол»
+матча и редактор протокола в админке.
+
+## 2. Не тронуто (и так корректно)
+
+Бомбардиры: автоголы идут отдельной графой ownGoals, в счёт голов
+не попадают. Счёт матча (computeScore, Наградион scoreFromEvents)
+переворачивал автогол всегда. Тесты own-goal.test.ts переписаны
+под новое правило, добавлены 3 (180 → 183).
 
 ## Верификация (чистый клон бандла = шаги CI)
 
@@ -23,11 +33,11 @@
 --audit-level=critical` → 0 · check-deps 0 · typecheck 0 · lint 0 ·
 **bun test 180 pass**.
 
-Гейты: typecheck 0, eslint 0, bun test **180 pass / 0 fail** в
-чистом клоне из бандла; браузерная приёмка: вкладка «Таблица»
-лиги — карточек нет в DOM, таблица прежняя # | Команда | М | Г |
-О; **375px и 393px — ноль переполнений**; главная / лига / матч /
-профиль / admin — HTTP 200.
+Гейты: typecheck 0, eslint 0, bun test **183 pass / 0 fail** в
+чистом клоне из бандла; браузерная приёмка (живой матч с автоголом
+хозяев): строка автогола — на стороне гостей («0:2»), гол/пенальти —
+на стороне автора, ЖК — по команде события; **375px и 393px — ноль
+переполнений**; главная / матч / admin — HTTP 200.
 
 ## Скачать (важно: полный бандл разбит на 4 части)
 
@@ -38,21 +48,21 @@ file»), поэтому полный бандл разбит на **4 части
 
 ```bash
 # Linux / macOS
-cat scoresbox-2026-12-10-feedback76.git-bundle.part0{1,2,3,4} > scoresbox-2026-12-10-feedback76.git-bundle
+cat scoresbox-2026-12-10-feedback77.git-bundle.part0{1,2,3,4} > scoresbox-2026-12-10-feedback77.git-bundle
 # проверка целостности (необязательно)
-sha256sum -c scoresbox-2026-12-10-feedback76.git-bundle.sha256
+sha256sum -c scoresbox-2026-12-10-feedback77.git-bundle.sha256
 ```
 
 ```bat
 :: Windows (cmd)
-copy /b scoresbox-2026-12-10-feedback76.git-bundle.part01+scoresbox-2026-12-10-feedback76.git-bundle.part02+scoresbox-2026-12-10-feedback76.git-bundle.part03+scoresbox-2026-12-10-feedback76.git-bundle.part04 scoresbox-2026-12-10-feedback76.git-bundle
+copy /b scoresbox-2026-12-10-feedback77.git-bundle.part01+scoresbox-2026-12-10-feedback77.git-bundle.part02+scoresbox-2026-12-10-feedback77.git-bundle.part03+scoresbox-2026-12-10-feedback77.git-bundle.part04 scoresbox-2026-12-10-feedback77.git-bundle
 ```
 
 Склейка проверена: результат побайтово идентичен исходному бандлу
-(sha256 `9c925555…`), из него поднимается чистый клон (180/0, tsc 0).
+(sha256 `f704c84a…`), из него поднимается чистый клон (180/0, tsc 0).
 
-**Если у вас уже стоит v1.0.75** — качайте только инкрементальный
-бандл `scoresbox-2026-12-10-feedback76-inc.git-bundle` (~11 КБ),
+**Если у вас уже стоит v1.0.76** — качайте только инкрементальный
+бандл `scoresbox-2026-12-10-feedback77-inc.git-bundle` (~11 КБ),
 полный не нужен.
 
 ## Применить и задеплоить
@@ -60,18 +70,18 @@ copy /b scoresbox-2026-12-10-feedback76.git-bundle.part01+scoresbox-2026-12-10-f
 Полный бандл (клон «с нуля», после склейки частей):
 
 ```bash
-git clone scoresbox-2026-12-10-feedback76.git-bundle scoresbox && cd scoresbox
-bun install && bunx prisma generate && bun test tests/unit   # 180 pass
+git clone scoresbox-2026-12-10-feedback77.git-bundle scoresbox && cd scoresbox
+bun install && bunx prisma generate && bun test tests/unit   # 183 pass
 # .env: DATABASE_URL (Postgres 14+), SESSION_SECRET; затем
 bunx prisma migrate deploy && bun run build && bun run start
 ```
 
-Инкрементальный (если на проде стоит v1.0.75 с полным бандлом):
+Инкрементальный (если на проде стоит v1.0.76 с полным бандлом):
 
 ```bash
-cd scoresbox && git remote add fb76 ../scoresbox-2026-12-10-feedback76-inc.git-bundle
-git fetch fb76 main:main76 && git merge --ff-only main76
-git tag v1.0.76 && git push origin v1.0.76
+cd scoresbox && git remote add fb77 ../scoresbox-2026-12-10-feedback77-inc.git-bundle
+git fetch fb77 main:main77 && git merge --ff-only main77
+git tag v1.0.77 && git push origin v1.0.77
 bun install && bunx prisma migrate deploy && bun run build && bun run start
 ```
 
