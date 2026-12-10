@@ -114,6 +114,16 @@ function minuteLabel(e: { minute: number; stoppage?: number | null }): string {
   return e.stoppage ? `${e.minute}+${e.stoppage}′` : `${e.minute}′`;
 }
 
+/** Гол «в пользу кого»: гол/пенальти — команде события; автогол —
+ *  СОПЕРНИКУ команды события (v1.0.77, feedback77: автогол раньше
+ *  рендерился на стороне автора — Кураков (ФК Чебоксары) оказывался
+ *  слева, хотя гол засчитан СШ по футболу-2009; счёт при этом всегда
+ *  считался верно — расходилась только сторона строки). */
+export function goalBenefitsHome(e: TimelineEventDTO, homeTeamId: string): boolean {
+  const own = e.type === "OWN_GOAL";
+  return (e.teamId === homeTeamId) !== own;
+}
+
 /** Компоновка строк: полосы «1-й тайм» / «Перерыв» / «2-й тайм» /
  *  «Завершён», склейка легаси-замен, бегущий счёт. Экспортирована для
  *  юнит-тестов сортировки (45+X до «Перерыва»). */
@@ -138,9 +148,7 @@ export function buildRows(events: TimelineEventDTO[], homeTeamId: string, status
 
   const goalScore = (e: TimelineEventDTO): string | null => {
     if (!GOAL_TYPES.has(e.type)) return null;
-    const forHome = e.teamId === homeTeamId;
-    const own = e.type === "OWN_GOAL";
-    if ((forHome && !own) || (!forHome && own)) home++;
+    if (goalBenefitsHome(e, homeTeamId)) home++;
     else away++;
     return `${home}:${away}`;
   };
@@ -183,7 +191,11 @@ export function buildRows(events: TimelineEventDTO[], homeTeamId: string, status
       continue;
     }
 
-    rows.push({ kind: "event", e, isHome: e.teamId === homeTeamId, score: goalScore(e) });
+    // v1.0.77 (feedback77): сторона строки. Гол/пенальти/автогол —
+    // на стороне команды, В ЧЬЮ ПОЛЬЗУ засчитан (автогол → соперник
+    // автора); карточки/замены/VAR — как раньше, по teamId события.
+    const rowSideHome = GOAL_TYPES.has(e.type) ? goalBenefitsHome(e, homeTeamId) : e.teamId === homeTeamId;
+    rows.push({ kind: "event", e, isHome: rowSideHome, score: goalScore(e) });
   }
 
   // Завершённый матч: полосы «Перерыв» и «2-й тайм» показываем ВСЕГДА —
