@@ -2,7 +2,6 @@
 
 // Турнирная таблица «Ночь под прожекторами»: зоны призов, ЖК/КК-чипы, форма.
 
-import { Info } from "lucide-react";
 import { useFetch } from "./hooks";
 import { navigate } from "./router";
 import type { StandingRowDTO } from "./types";
@@ -15,16 +14,6 @@ interface StandingsResponse {
   standings: StandingRowDTO[];
 }
 
-const TIE_LABELS: Record<string, string> = {
-  points: "очки",
-  head_to_head: "личные встречи",
-  goal_diff: "разница мячей",
-  goals_for: "забитые мячи",
-  wins: "победы",
-  fair_play: "fair play (ЖК+КК)",
-  name: "алфавит",
-};
-
 export default function StandingsView({ seasonId, version }: { seasonId: string; version: number }) {
   const { data, loading, error } = useFetch<StandingsResponse>(seasonId ? `/api/public/standings?seasonId=${seasonId}` : null, version);
 
@@ -34,7 +23,6 @@ export default function StandingsView({ seasonId, version }: { seasonId: string;
   if (!data) return null;
 
   const rows = data.standings;
-  const tie = data.stage?.tieBreakers?.split(",").filter(Boolean) ?? [];
 
   return (
     <div className="space-y-3">
@@ -106,21 +94,11 @@ export default function StandingsView({ seasonId, version }: { seasonId: string;
         </table>
       )}
       </div>
-
-      {/* легенда распределения мест: В/Н/П/РМ больше нет в таблице —
-          но порядок тай-брейков остаётся важным (feedback74 убрал
-          колонки, не регламент) */}
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-lg border border-sline bg-s1 p-3 text-[13px] text-ink2">
-          <p className="mb-1 flex items-center gap-1.5 font-medium text-ink"><Info className="h-4 w-4 text-gold" /> Технические поражения</p>
-          <p className="text-xs">Неявка команды — регламентный счёт, индивидуальная статистика игроков при этом не затрагивается. Обе неявки (0:0) — 0 очков и техпоражение каждой команде. В форме: <b>Т</b> — техпоражение, <b>тВ</b> — техническая победа.</p>
-        </div>
-        <div className="rounded-lg border border-sline bg-s1 p-3 text-[13px] text-ink2">
-          <p className="mb-1 flex items-center gap-1.5 font-medium text-ink"><Info className="h-4 w-4 text-gold" /> Тай-брейки</p>
-          <p className="text-xs">Порядок определения мест: {tie.map((t) => TIE_LABELS[t] ?? t).join(" → ")}.</p>
-        </div>
-      </div>
+      {/* v1.0.76 (feedback76): пояснительные карточки «Технические
+          поражения» и «Тай-брейки» УДАЛЕНЫ — «очень много занимают
+          места». Правила регламента остаются в силе (движок
+          standings.ts не менялся), просто не разжёвываются под
+          таблицей. */}
     </div>
   );
 }
