@@ -5,7 +5,6 @@
 // системы оценок судей/игроков (решение владельца). Данные в БД
 // сохраняются — когда модель утверждена, включим обратно.
 
-import { Flag } from "lucide-react";
 import { useFetch } from "./hooks";
 import { navigate } from "./router";
 import type { RefereeStatDTO } from "./types";
@@ -57,9 +56,9 @@ export default function RefereesView({ seasonId, version }: { seasonId: string; 
               </div>
             </div>
 
-            <div className="mt-3 flex items-center justify-between border-t border-sline/60 pt-3">
-              <span className="flex items-center gap-1 text-xs text-ink3"><Flag className="h-3 w-3" /> качественная статистика появится после ввода протоколов</span>
-            </div>
+            {/* v1.0.78 (feedback78): футер-пояснение «качественная
+                статистика появится после ввода протоколов» убрано —
+                «убрать это пояснение». Сами карточки судей остаются. */}
           </button>
         ))}
       </div>

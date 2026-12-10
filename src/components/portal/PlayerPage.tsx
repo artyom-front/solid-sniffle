@@ -403,12 +403,12 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
                       сезон — 11px серым БЕЗ капслока (UPPER ломал
                       «Чемпионат Чувашской Республики Сезон 2026») */}
                   <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-sline/60 text-[11px] font-medium text-ink3">
+                    <thead className="border-b border-sline/60 text-[11px] uppercase tracking-[0.6px] text-ink3">
+                      <tr>
                         <th className="px-2 py-2 text-left font-semibold">Сезон</th>
                         <th className="px-2 py-2 text-left font-semibold">Команда</th>
-                        <th className="px-2 py-2 text-center font-semibold" title="Победы-ничьи-поражения">В-Н-П</th>
-                        <th className="px-2 py-2 text-center font-semibold">Мячи</th>
+                        <th className="w-16 px-1 py-2 text-center font-semibold" title="Победы-ничьи-поражения">В-Н-П</th>
+                        <th className="w-16 px-1 py-2 text-center font-semibold" title="Забито : пропущено">Мячи</th>
                         <th className="w-10 px-1.5 py-2 text-center font-semibold" title="Очки">О</th>
                       </tr>
                     </thead>
@@ -481,73 +481,56 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
           </div>
         )}
 
-        {/* ---- Игровая статистика по сезонам: лига·сезон·команда (Р-25):
-            БЕЗ горизонтального скролла и min-width. Мобильный (<480px):
-            этаж 1 — [бейдж 20px + команда 13px] | И | Г | П (цифры вправо,
-            tabular-nums); этаж 2 — лига 11px серым под именем команды.
-            Скрытых колонок и обрезаний нет: А/ЖК/КК/пен — вторым рядом. ---- */}
+        {/* ---- Игровая статистика по сезонам (v1.0.78, feedback78):
+            единый табличный стиль «золотого стандарта» (StandingsView):
+            thead 11px UPPERCASE tracking + тултипы, ОДНА строка на
+            сезон, лига·сезон — 11px серым под командой (как clubName в
+            турнирной таблице). Прежний двухэтажный хак <480px (скрытый
+            thead + подписи под каждой цифрой) убран — он и выглядел
+            чужеродно, и плодил путаницу «П = пенальти или передачи?».
+            Сокращения однозначные: Пен — с пенальти, Асс — ассисты. ---- */}
         {tab === "stats" && (
           <div className="p-3">
             {p.statsBySeason.length > 0 ? (
-              <>
-                <table className="w-full text-sm max-sm:text-xs">
-                  <thead className="hidden border-b border-sline/60 text-[11px] uppercase tracking-[0.6px] text-ink3 min-[480px]:table-header-group">
-                    <tr>
-                      <th className="px-2 py-2 text-left font-semibold">Команда</th>
-                      <th className="px-2 py-2 text-left font-semibold">Лига, сезон</th>
-                      <th className="w-10 px-2 py-2 text-center font-semibold" title="Матчи">И</th>
-                      <th className="w-10 px-2 py-2 text-center font-semibold" title="Голы">Г</th>
-                      <th className="w-10 px-2 py-2 text-center font-semibold" title="Пенальти">П</th>
-                      <th className="w-10 px-2 py-2 text-center font-semibold" title="Ассисты">А</th>
-                      <th className="w-10 px-2 py-2 text-center font-semibold" title="Жёлтые карточки">ЖК</th>
-                      <th className="w-10 px-2 py-2 text-center font-semibold" title="Красные карточки">КК</th>
+              <table className="w-full text-sm">
+                <thead className="border-b border-sline/60 text-[11px] uppercase tracking-[0.6px] text-ink3">
+                  <tr>
+                    <th className="px-2 py-2 text-left font-semibold">Команда</th>
+                    <th className="w-9 px-1 py-2 text-center font-semibold" title="Матчи">М</th>
+                    <th className="w-9 px-1 py-2 text-center font-semibold" title="Голы">Г</th>
+                    <th className="w-9 px-1 py-2 text-center font-semibold" title="Голы с пенальти">Пен</th>
+                    <th className="w-9 px-1 py-2 text-center font-semibold" title="Ассисты">Асс</th>
+                    <th className="w-9 px-1 py-2 text-center font-semibold" title="Жёлтые карточки">ЖК</th>
+                    <th className="w-9 px-1 py-2 text-center font-semibold" title="Красные карточки">КК</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {p.statsBySeason.map((s, i) => (
+                    <tr key={i} className="h-9 border-b border-sline/40 transition-colors last:border-b-0 hover:bg-shover">
+                      <td className="px-1.5">
+                        <button
+                          className="flex min-w-0 items-center gap-2 text-left"
+                          onClick={() => navigate(`/team/${s.team.id}`)}
+                        >
+                          <Crest name={s.team.name} id={s.team.id} logoUrl={s.team.logoUrl} size="xs" />
+                          <span className="min-w-0">
+                            <span className="block break-words text-[13px] font-semibold text-ink">{s.team.name}</span>
+                            <span className="block break-words text-[11px] text-ink3">{s.season.league} {s.season.name}</span>
+                          </span>
+                        </button>
+                      </td>
+                      {/* сыгранные матчи — белым (как «М» в эталоне) */}
+                      <td className="px-1 text-center tabular text-ink">{s.stats.games}</td>
+                      {/* голы — золотые, главная метрика игрока */}
+                      <td className="px-1 text-center"><span className="tabular text-sm font-bold text-gold">{s.stats.goals}</span></td>
+                      <td className="px-1 text-center tabular text-ink2">{s.stats.penalties}</td>
+                      <td className="px-1 text-center tabular text-ink2">{s.stats.assists}</td>
+                      <td className="px-1 text-center tabular text-ink2" title="Жёлтые карточки">{s.stats.yellowCards}</td>
+                      <td className="px-1 text-center tabular text-ink2" title="Красные карточки">{s.stats.redCards}</td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {p.statsBySeason.map((s, i) => (
-                      <tr key={i} className="border-b border-sline/40 last:border-b-0 hover:bg-s2/40">
-                        <td className="px-2 py-2.5 max-sm:px-1.5">
-                          {/* этаж 1 (Р-25): бейдж 20px + команда 13px; справа —
-                              И | Г | П цифрами вправо (tabular-nums) */}
-                          <div className="flex items-center gap-2">
-                            <button className="flex min-w-0 items-center gap-2 text-left" onClick={() => navigate(`/team/${s.team.id}`)}>
-                              <Crest name={s.team.name} id={s.team.id} logoUrl={s.team.logoUrl} size="xxs" />
-                              <span className="min-w-0 break-words text-sm font-medium text-ink hover:text-gold">{s.team.name}</span>
-                            </button>
-                            <span className="ml-auto flex shrink-0 items-center gap-2.5 tabular text-sm text-ink3 min-[480px]:hidden">
-                              <span><b className="font-bold text-ink">{s.stats.games}</b> И</span>
-                              <span><b className="font-bold text-gold">{s.stats.goals}</b> Г</span>
-                              <span><b className="font-bold text-ink">{s.stats.assists}</b> П</span>
-                            </span>
-                          </div>
-                          {/* этаж 2 (Р-25): лига 11px серым под именем команды;
-                              А/ЖК/КК/пен — рядом, без скрытых колонок */}
-                          <p className="mt-0.5 break-words text-[11px] text-ink3 min-[480px]:hidden">
-                            {s.season.league} {s.season.name}
-                            {s.stats.penalties > 0 && `, пен ${s.stats.penalties}`}
-                            {s.stats.assists > 0 && `, А ${s.stats.assists}`}
-                            {s.stats.yellowCards > 0 && `, ЖК ${s.stats.yellowCards}`}
-                            {s.stats.redCards > 0 && `, КК ${s.stats.redCards}`}
-                          </p>
-                        </td>
-                        <td className="hidden px-2 py-2.5 min-[480px]:table-cell">
-                          <span className="block break-words text-sm text-ink">{s.season.league}</span>
-                          <span className="block text-xs text-ink3">{s.season.name}</span>
-                        </td>
-                        <td className="hidden px-2 py-2.5 text-center tabular text-ink min-[480px]:table-cell">{s.stats.games}</td>
-                        <td className="hidden px-2 py-2.5 text-center tabular font-bold text-gold min-[480px]:table-cell">{s.stats.goals}</td>
-                        <td className="hidden px-2 py-2.5 text-center tabular text-ink2 min-[480px]:table-cell">{s.stats.penalties}</td>
-                        <td className="hidden px-2 py-2.5 text-center tabular text-ink2 min-[480px]:table-cell">{s.stats.assists}</td>
-                        <td className="hidden px-2 py-2.5 text-center tabular text-amber-400 min-[480px]:table-cell">{s.stats.yellowCards}</td>
-                        <td className="hidden px-2 py-2.5 text-center tabular text-live min-[480px]:table-cell">{s.stats.redCards}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <p className="px-2 pt-2 text-xs text-ink3">
-                  Техпоражения (WO) не учитываются в индивидуальной статистике.
-                </p>
-              </>
+                  ))}
+                </tbody>
+              </table>
             ) : (
               <EmptyState icon={<Shield className="h-6 w-6 opacity-50" />} title="Игровой статистики нет" hint="Персона не участвовала в матчах как игрок" />
             )}

@@ -28,14 +28,15 @@ export default function ScorersView({ seasonId, version, onOpenPlayer }: { seaso
   if (error) return <ErrorBlock message={error} />;
   if (!data) return null;
 
-  // v1.0.72 (feedback72): строка статистики — единый вид «как у
-  // бомбардиров»: [место | аватар | ФИО + команда (белым/ink3) |
-  // колонка с подписью | метрика]. Колонка задаётся label (Матчи,
-  // Голы, Ассисты, Сухие, ЖК, КК) — подписи есть и на мобиле.
-  const Row = ({ p, i, metric, metricLabel, colLabel }: { p: PlayerStatRowDTO; i: number; metric: number; metricLabel: string; colLabel: string }) => (
+  // v1.0.78 (feedback78): строка статистики приведена к «золотому
+  // стандарту» турнирной таблицы — подписи колонок живут в thead
+  // (11px UPPERCASE + тултип), а НЕ мелким текстом под каждой
+  // цифрой. Строка: [место | аватар | ФИО + позиция + команда |
+  // игры | метрика]. Каждая вкладка задаёт свою пару колонок.
+  const Row = ({ p, i, metric, colLabel, metricLabel }: { p: PlayerStatRowDTO; i: number; metric: number; colLabel: string; metricLabel: string }) => (
     <button
       onClick={() => onOpenPlayer(p.personId)}
-      className="flex w-full items-center gap-3 border-b border-sline/40 px-4 py-2.5 text-left transition-colors hover:bg-s2/50"
+      className="flex w-full items-center gap-3 border-b border-sline/40 px-4 py-2.5 text-left transition-colors last:border-b-0 hover:bg-s2/50"
     >
       <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full tabular text-xs font-bold ${i < 3 ? "bg-gold text-goldink" : "bg-s2 text-ink2"}`}>
         {i + 1}
@@ -47,22 +48,13 @@ export default function ScorersView({ seasonId, version, onOpenPlayer }: { seaso
         </p>
         <p className="break-words text-xs text-ink3">{p.teamName}</p>
       </div>
-      <span className="flex w-16 shrink-0 flex-col items-end">
-        <span className="tabular text-sm font-semibold text-ink2" title={colLabel}>{p.games}</span>
-        <span className="text-[10px] uppercase tracking-[0.4px] text-ink3">{colLabel}</span>
-      </span>
-      <span className="flex w-14 shrink-0 flex-col items-end">
-        <span className="tabular text-base font-bold text-gold" title={metricLabel}>{metric}</span>
-        <span className="text-[10px] uppercase tracking-[0.4px] text-ink3">{metricLabel}</span>
-      </span>
+      <span className="w-10 shrink-0 text-center tabular text-sm text-ink" title={colLabel}>{p.games}</span>
+      <span className="w-10 shrink-0 text-center tabular text-sm font-bold text-gold" title={metricLabel}>{metric}</span>
     </button>
   );
 
   return (
     <div className="space-y-4">
-      {/* v1.0.72 (feedback72): янтарное пояснение о техпоражениях
-          убрано по фидбеку — статистика без дисклеймеров */}
-
       {/* Табы (Р-07): активный — жёлтый текст + линия 2px снизу, 13px/600 */}
       <div className="overflow-hidden rounded-lg border border-sline bg-s1">
         <div className="flex gap-1 overflow-x-auto border-b border-sline/60 px-2 scrollbar-none">
@@ -82,6 +74,30 @@ export default function ScorersView({ seasonId, version, onOpenPlayer }: { seaso
           ))}
         </div>
 
+        {/* v1.0.78 (feedback78): шапка колонок — как в турнирной
+            таблице: 11px UPPERCASE tracking, тултипы с расшифровкой.
+            У каждой вкладки своя пара колонок (метрика — золотая).
+            Дисциплина: ЖК + КК; остальные: Матчи + метрика. */}
+        <div className="flex border-b border-sline/60 bg-s2/40 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.6px] text-ink3">
+          <span className="w-7 shrink-0" />
+          <span className="w-8 shrink-0" />
+          <span className="min-w-0 flex-1">Игрок</span>
+          {tab === "fairPlay" ? (
+            <>
+              <span className="w-10 shrink-0 text-center" title="Матчи">М</span>
+              <span className="w-10 shrink-0 text-center" title="Жёлтые карточки">ЖК</span>
+              <span className="w-10 shrink-0 text-center" title="Красные карточки">КК</span>
+            </>
+          ) : (
+            <>
+              <span className="w-10 shrink-0 text-center" title="Матчи">М</span>
+              <span className="w-10 shrink-0 text-center" title={tab === "scorers" ? "Голы" : tab === "assisters" ? "Ассисты" : "Сухие матчи"}>
+                {tab === "scorers" ? "Г" : tab === "assisters" ? "А" : "Сух"}
+              </span>
+            </>
+          )}
+        </div>
+
         {tab === "scorers" && (
           <div>
             {data.scorers.map((p, i) => <Row key={p.personId} p={p} i={i} metric={p.goals} metricLabel="Голы" colLabel="Матчи" />)}
@@ -96,24 +112,41 @@ export default function ScorersView({ seasonId, version, onOpenPlayer }: { seaso
           </div>
         )}
 
-        {/* v1.0.72 (feedback72): вратари — та же строка Row, что и
-            бомбардиры (была отдельная с кривыми ширинами w-16/w-24,
-            из-за которых ФИО и команда переносились на 5+ строк);
-            колонки «Матчи» и «Сухие» с подписями под цифрами */}
+        {/* вратари — та же строка Row, колонки М + «Сухие» */}
         {tab === "goalkeepers" && (
           <div>
             {data.goalkeepers.map((p, i) => (
-              <Row key={p.personId} p={p} i={i} metric={p.cleanSheets} metricLabel="Сухие" colLabel="Матчи" />
+              <Row key={p.personId} p={p} i={i} metric={p.cleanSheets} metricLabel="Сухие матчи" colLabel="Матчи" />
             ))}
             {data.goalkeepers.length === 0 && <p className="py-10 text-center text-sm text-ink3">Нет данных</p>}
           </div>
         )}
 
-        {/* v1.0.72: дисциплина — тоже Row, колонки ЖК/КК с подписями */}
+        {/* v1.0.78 (feedback78): дисциплина — ЖК И КК двумя
+            колонками (раньше КК показывалась только в тултипе
+            числа ЖК); третья метрика после игр */}
         {tab === "fairPlay" && (
           <div>
             {data.fairPlay.map((p, i) => (
-              <Row key={p.personId} p={p} i={i} metric={p.yellowCards} metricLabel="ЖК" colLabel="Матчи" />
+              <button
+                key={p.personId}
+                onClick={() => onOpenPlayer(p.personId)}
+                className="flex w-full items-center gap-3 border-b border-sline/40 px-4 py-2.5 text-left transition-colors last:border-b-0 hover:bg-s2/50"
+              >
+                <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full tabular text-xs font-bold ${i < 3 ? "bg-gold text-goldink" : "bg-s2 text-ink2"}`}>
+                  {i + 1}
+                </span>
+                <Avatar name={p.name} id={p.personId} photoUrl={p.photoUrl} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2 break-words text-sm font-medium text-ink">
+                    {p.name} <PositionBadge position={p.position} />
+                  </p>
+                  <p className="break-words text-xs text-ink3">{p.teamName}</p>
+                </div>
+                <span className="w-10 shrink-0 text-center tabular text-sm text-ink" title="Матчи">{p.games}</span>
+                <span className="w-10 shrink-0 text-center tabular text-sm font-bold text-gold" title="Жёлтые карточки">{p.yellowCards}</span>
+                <span className="w-10 shrink-0 text-center tabular text-sm text-ink2" title="Красные карточки">{p.redCards}</span>
+              </button>
             ))}
             {data.fairPlay.length === 0 && <p className="py-10 text-center text-sm text-ink3">Карточек пока нет</p>}
           </div>
