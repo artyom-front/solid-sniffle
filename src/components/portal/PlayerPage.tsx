@@ -248,18 +248,23 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
             <StatTile value={career.red} label="КК" />
           </div>
         )}
+        {/* v1.0.79 (feedback79): карьерные показатели судьи — общая
+            статка БЕЗ деления на главного/ассистента: каждая плитка
+            подписана «<роль> матчей» — сразу видно, что цифра —
+            количество матчей («Главным: 5 матчей», «Ассистентом:
+            3 матча»). Раньше роль была подписью плитки без слова
+            «матчи» — читалась как непонятная одиночная позиция. */}
         {career.games === 0 && isRef && p.referee && (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(96px,1fr))] gap-2 border-t border-sline/60 px-4 py-3">
-            <StatTile value={p.referee.matches} label="главным" accent />
+            <StatTile value={p.referee.matches} label="главным матчей" accent />
+            {p.referee.asOfficials
+              .filter((o) => o.role !== "REFEREE")
+              .map((o) => (
+                <StatTile key={o.role} value={o.matches} label={`${OFFICIAL_ROLE_LABELS[o.role] ?? o.role} матчей`} />
+              ))}
             <StatTile value={p.referee.yellowTotal} label="ЖК" />
             <StatTile value={p.referee.redTotal} label="КК" />
             <StatTile value={p.referee.penaltyTotal} label="пенальти" />
-            {p.referee.asOfficials
-              .filter((o) => o.role !== "REFEREE")
-              .slice(0, 3)
-              .map((o) => (
-                <StatTile key={o.role} value={o.matches} label={OFFICIAL_ROLE_LABELS[o.role] ?? o.role} />
-              ))}
           </div>
         )}
       </div>
@@ -300,34 +305,28 @@ export default function PlayerPage({ personId, initial }: { personId: string; in
             {isRef && p.referee && (
               <div className={cn("rounded-xl border border-sline/50 p-3", hasReg && "mb-4")}>
                 <p className="mb-3 flex items-center gap-1.5 text-sm font-bold text-ink"><Flag className="h-4 w-4 text-gold" /> Судейская карьера</p>
-                {/* главным: матчи + абсолютные показатели */}
-                <p className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-[0.6px] text-ink3">Главным судьёй</p>
+                {/* v1.0.79 (feedback79): общая статка — БЕЗ деления на
+                    «Главным судьёй»/«В бригаде» (одинокая плитка с ролью
+                    и цифрой без слова «матчи» была непонятна). Теперь
+                    ролям с явными подписями «Главным: N матчей»,
+                    «Ассистентом: M матчей» — цифра однозначно читается
+                    как количество матчей; затем абсолютные ЖК/КК/пен
+                    (собираются только с матчей главным) и средние. */}
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(96px,1fr))] gap-2 text-center">
-                  {[
-                    ["Матчи", p.referee.matches, true],
-                    ["ЖК", p.referee.yellowTotal],
-                    ["КК", p.referee.redTotal],
-                    ["Пенальти", p.referee.penaltyTotal],
-                    ["ЖК/матч", p.referee.yellowAvg],
-                    ["КК/матч", p.referee.redAvg],
-                  ].map(([label, value, accent]) => (
-                    <StatTile key={label as string} value={value as string} label={label as string} accent={!!accent} />
-                  ))}
+                  <StatTile value={p.referee.matches} label="главным матчей" accent />
+                  {p.referee.asOfficials
+                    .filter((o) => o.role !== "REFEREE")
+                    .map((o) => (
+                      <StatTile key={o.role} value={o.matches} label={`${OFFICIAL_ROLE_LABELS[o.role] ?? o.role} матчей`} />
+                    ))}
                 </div>
-
-                {/* прочие роли бригады: каждая — отдельной строкой-плиткой */}
-                {p.referee.asOfficials.filter((o) => o.role !== "REFEREE").length > 0 && (
-                  <>
-                    <p className="mb-1.5 mt-3 px-1 text-[11px] font-bold uppercase tracking-[0.6px] text-ink3">В бригаде</p>
-                    <div className="grid grid-cols-[repeat(auto-fit,minmax(96px,1fr))] gap-2 text-center">
-                      {p.referee.asOfficials
-                        .filter((o) => o.role !== "REFEREE")
-                        .map((o) => (
-                          <StatTile key={o.role} value={o.matches} label={OFFICIAL_ROLE_LABELS[o.role] ?? o.role} />
-                        ))}
-                    </div>
-                  </>
-                )}
+                <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(96px,1fr))] gap-2 text-center">
+                  <StatTile value={p.referee.yellowTotal} label="ЖК" />
+                  <StatTile value={p.referee.redTotal} label="КК" />
+                  <StatTile value={p.referee.penaltyTotal} label="пенальти" />
+                  <StatTile value={p.referee.yellowAvg} label="ЖК/матч" />
+                  <StatTile value={p.referee.redAvg} label="КК/матч" />
+                </div>
 
                 {/* Разбивка по лигам (Р-06): без min-width и горизонтального
                     скролла — ячейки переносятся по словам */}

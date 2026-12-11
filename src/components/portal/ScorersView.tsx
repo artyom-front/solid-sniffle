@@ -19,6 +19,12 @@ const TABS: { id: string; label: string; icon: React.ReactNode }[] = [
   { id: "fairPlay", label: "Дисциплина", icon: <Ban className="h-3.5 w-3.5" /> },
 ];
 
+// v1.0.79 (feedback79): шапка «уехала» относительно цифр — строки
+// были флексами с gap-3, а шапка — флексом БЕЗ gap и с фикс-ширинами,
+// не совпадающими с реальными размерами бейджа/аватара (накопленный
+// сдвиг 12–24px: «М» правее цифры, «Игрок» — над аватаром).
+// Лечение: НАСТОЯЩАЯ <table> — th/td физически делят одну сетку
+// колонок, как в турнирной таблице (эталон). Клик — по <tr>.
 export default function ScorersView({ seasonId, version, onOpenPlayer }: { seasonId: string; version: number; onOpenPlayer: (id: string) => void }) {
   const { data, loading, error } = useFetch<ScorersDTO>(seasonId ? `/api/public/scorers?seasonId=${seasonId}` : null, version);
   const [tab, setTab] = useState("scorers");
@@ -28,30 +34,46 @@ export default function ScorersView({ seasonId, version, onOpenPlayer }: { seaso
   if (error) return <ErrorBlock message={error} />;
   if (!data) return null;
 
-  // v1.0.78 (feedback78): строка статистики приведена к «золотому
-  // стандарту» турнирной таблицы — подписи колонок живут в thead
-  // (11px UPPERCASE + тултип), а НЕ мелким текстом под каждой
-  // цифрой. Строка: [место | аватар | ФИО + позиция + команда |
-  // игры | метрика]. Каждая вкладка задаёт свою пару колонок.
-  const Row = ({ p, i, metric, colLabel, metricLabel }: { p: PlayerStatRowDTO; i: number; metric: number; colLabel: string; metricLabel: string }) => (
-    <button
-      onClick={() => onOpenPlayer(p.personId)}
-      className="flex w-full items-center gap-3 border-b border-sline/40 px-4 py-2.5 text-left transition-colors last:border-b-0 hover:bg-s2/50"
-    >
-      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full tabular text-xs font-bold ${i < 3 ? "bg-gold text-goldink" : "bg-s2 text-ink2"}`}>
-        {i + 1}
-      </span>
-      <Avatar name={p.name} id={p.personId} photoUrl={p.photoUrl} size="sm" />
-      <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2 break-words text-sm font-medium text-ink">
-          {p.name} <PositionBadge position={p.position} />
-        </p>
-        <p className="break-words text-xs text-ink3">{p.teamName}</p>
-      </div>
-      <span className="w-10 shrink-0 text-center tabular text-sm text-ink" title={colLabel}>{p.games}</span>
-      <span className="w-10 shrink-0 text-center tabular text-sm font-bold text-gold" title={metricLabel}>{metric}</span>
-    </button>
-  );
+  // Колонки активной вкладки: надпись thead + тултип.
+  // Бомбардиры/Ассистенты/Вратари: [Игрок | М | метрика];
+  // Дисциплина: [Игрок | М | ЖК | КК] (КК — отдельная колонка).
+  const headCols: { label: string; title: string }[] =
+    tab === "fairPlay"
+      ? [
+          { label: "М", title: "Матчи" },
+          { label: "ЖК", title: "Жёлтые карточки" },
+          { label: "КК", title: "Красные карточки" },
+        ]
+      : [
+          { label: "М", title: "Матчи" },
+          { label: tab === "scorers" ? "Г" : tab === "assisters" ? "А" : "Сух", title: tab === "scorers" ? "Голы" : tab === "assisters" ? "Ассисты" : "Сухие матчи" },
+        ];
+
+  // Строка-человек: контент колонок зависит от вкладки.
+  // Числа в ячейках той же сетки, что и th, — alignment идентичен.
+  const rowCells = (p: PlayerStatRowDTO): React.ReactNode[] =>
+    tab === "fairPlay"
+      ? [
+          <span key="g" className="tabular text-ink" title="Матчи">{p.games}</span>,
+          <span key="y" className="tabular font-bold text-gold" title="Жёлтые карточки">{p.yellowCards}</span>,
+          <span key="r" className="tabular text-ink2" title="Красные карточки">{p.redCards}</span>,
+        ]
+      : [
+          <span key="g" className="tabular text-ink" title="Матчи">{p.games}</span>,
+          tab === "scorers" ? (
+            <span key="m" className="tabular font-bold text-gold" title="Голы">{p.goals}</span>
+          ) : tab === "assisters" ? (
+            <span key="m" className="tabular font-bold text-gold" title="Ассисты">{p.assists}</span>
+          ) : (
+            <span key="m" className="tabular font-bold text-gold" title="Сухие матчи">{p.cleanSheets}</span>
+          ),
+        ];
+
+  const list: PlayerStatRowDTO[] =
+    tab === "scorers" ? data.scorers : tab === "assisters" ? data.assisters : tab === "goalkeepers" ? data.goalkeepers : data.fairPlay;
+
+  const emptyText =
+    tab === "scorers" ? "Голов пока нет" : tab === "assisters" ? "Ассистов пока нет" : tab === "goalkeepers" ? "Нет данных" : "Карточек пока нет";
 
   return (
     <div className="space-y-4">
@@ -74,82 +96,55 @@ export default function ScorersView({ seasonId, version, onOpenPlayer }: { seaso
           ))}
         </div>
 
-        {/* v1.0.78 (feedback78): шапка колонок — как в турнирной
-            таблице: 11px UPPERCASE tracking, тултипы с расшифровкой.
-            У каждой вкладки своя пара колонок (метрика — золотая).
-            Дисциплина: ЖК + КК; остальные: Матчи + метрика. */}
-        <div className="flex border-b border-sline/60 bg-s2/40 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.6px] text-ink3">
-          <span className="w-7 shrink-0" />
-          <span className="w-8 shrink-0" />
-          <span className="min-w-0 flex-1">Игрок</span>
-          {tab === "fairPlay" ? (
-            <>
-              <span className="w-10 shrink-0 text-center" title="Матчи">М</span>
-              <span className="w-10 shrink-0 text-center" title="Жёлтые карточки">ЖК</span>
-              <span className="w-10 shrink-0 text-center" title="Красные карточки">КК</span>
-            </>
-          ) : (
-            <>
-              <span className="w-10 shrink-0 text-center" title="Матчи">М</span>
-              <span className="w-10 shrink-0 text-center" title={tab === "scorers" ? "Голы" : tab === "assisters" ? "Ассисты" : "Сухие матчи"}>
-                {tab === "scorers" ? "Г" : tab === "assisters" ? "А" : "Сух"}
-              </span>
-            </>
-          )}
-        </div>
-
-        {tab === "scorers" && (
-          <div>
-            {data.scorers.map((p, i) => <Row key={p.personId} p={p} i={i} metric={p.goals} metricLabel="Голы" colLabel="Матчи" />)}
-            {data.scorers.length === 0 && <p className="py-10 text-center text-sm text-ink3">Голов пока нет</p>}
-          </div>
-        )}
-
-        {tab === "assisters" && (
-          <div>
-            {data.assisters.map((p, i) => <Row key={p.personId} p={p} i={i} metric={p.assists} metricLabel="Ассисты" colLabel="Матчи" />)}
-            {data.assisters.length === 0 && <p className="py-10 text-center text-sm text-ink3">Ассистов пока нет</p>}
-          </div>
-        )}
-
-        {/* вратари — та же строка Row, колонки М + «Сухие» */}
-        {tab === "goalkeepers" && (
-          <div>
-            {data.goalkeepers.map((p, i) => (
-              <Row key={p.personId} p={p} i={i} metric={p.cleanSheets} metricLabel="Сухие матчи" colLabel="Матчи" />
-            ))}
-            {data.goalkeepers.length === 0 && <p className="py-10 text-center text-sm text-ink3">Нет данных</p>}
-          </div>
-        )}
-
-        {/* v1.0.78 (feedback78): дисциплина — ЖК И КК двумя
-            колонками (раньше КК показывалась только в тултипе
-            числа ЖК); третья метрика после игр */}
-        {tab === "fairPlay" && (
-          <div>
-            {data.fairPlay.map((p, i) => (
-              <button
-                key={p.personId}
-                onClick={() => onOpenPlayer(p.personId)}
-                className="flex w-full items-center gap-3 border-b border-sline/40 px-4 py-2.5 text-left transition-colors last:border-b-0 hover:bg-s2/50"
-              >
-                <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full tabular text-xs font-bold ${i < 3 ? "bg-gold text-goldink" : "bg-s2 text-ink2"}`}>
-                  {i + 1}
-                </span>
-                <Avatar name={p.name} id={p.personId} photoUrl={p.photoUrl} size="sm" />
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2 break-words text-sm font-medium text-ink">
-                    {p.name} <PositionBadge position={p.position} />
-                  </p>
-                  <p className="break-words text-xs text-ink3">{p.teamName}</p>
-                </div>
-                <span className="w-10 shrink-0 text-center tabular text-sm text-ink" title="Матчи">{p.games}</span>
-                <span className="w-10 shrink-0 text-center tabular text-sm font-bold text-gold" title="Жёлтые карточки">{p.yellowCards}</span>
-                <span className="w-10 shrink-0 text-center tabular text-sm text-ink2" title="Красные карточки">{p.redCards}</span>
-              </button>
-            ))}
-            {data.fairPlay.length === 0 && <p className="py-10 text-center text-sm text-ink3">Карточек пока нет</p>}
-          </div>
+        {/* Одна таблица на вкладку: thead и tbody в общей сетке
+            колонок. Шапка — 11px UPPERCASE tracking + тултипы
+            (эталон турнирной таблицы). */}
+        {list.length === 0 ? (
+          <p className="py-10 text-center text-sm text-ink3">{emptyText}</p>
+        ) : (
+          <table className="w-full text-sm">
+            <thead className="border-b border-sline/60 text-[11px] uppercase tracking-[0.6px] text-ink3">
+              <tr>
+                <th className="w-10 px-1 py-2 text-center font-semibold" title="Место">#</th>
+                <th className="px-2 py-2 text-left font-semibold">Игрок</th>
+                {headCols.map((c) => (
+                  <th key={c.label} className="w-10 px-1 py-2 text-center font-semibold" title={c.title}>
+                    {c.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((p, i) => (
+                <tr
+                  key={p.personId}
+                  data-clickable
+                  onClick={() => onOpenPlayer(p.personId)}
+                  className="border-b border-sline/40 transition-colors last:border-b-0 hover:bg-shover"
+                >
+                  {/* место: бейдж как в турнирной таблице, топ-3 — золотые */}
+                  <td className="px-1 text-center">
+                    <span className={cn("tabular text-xs font-bold", i < 3 ? "text-gold" : "text-ink2")}>{i + 1}</span>
+                  </td>
+                  {/* игрок: аватар + ФИО с позиционным бейджем + команда */}
+                  <td className="px-1.5 py-2">
+                    <span className="flex items-center gap-2.5">
+                      <Avatar name={p.name} id={p.personId} photoUrl={p.photoUrl} size="sm" />
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-2 break-words text-sm font-medium text-ink">
+                          {p.name} <PositionBadge position={p.position} />
+                        </span>
+                        <span className="block break-words text-xs text-ink3">{p.teamName}</span>
+                      </span>
+                    </span>
+                  </td>
+                  {rowCells(p).map((cell, k) => (
+                    <td key={k} className="px-1 text-center tabular text-sm">{cell}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </div>
     </div>
