@@ -6,7 +6,7 @@
 # (Windows: copy /b part01+part02+part03+part04 ...feedback80.git-bundle)
 set -euo pipefail
 
-SRC=/tmp/fb80-full.git-bundle
+SRC=/tmp/fb80-full2.git-bundle
 OUT=/home/z/my-project/download
 NAME=scoresbox-2026-12-15-feedback80.git-bundle
 PART=4
