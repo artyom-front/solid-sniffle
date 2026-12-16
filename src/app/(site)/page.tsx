@@ -25,12 +25,16 @@ export async function generateMetadata({
   const { formats } = await getFormatLinks();
   const link = format ? formats.find((f) => f.code === format) : null;
   const title = link ? `Матчи сегодня — ${FORMAT_TITLES[link.code] ?? link.label}` : "Футбол Чувашии — результаты матчей сегодня, live-счёт и таблицы";
+  const desc = link
+    ? `Livescore ${FORMAT_TITLES[link.code] ?? link.label} в Чувашии: сегодняшние матчи, live-счёт, турнирные таблицы, бомбардиры и календарь на SCORESBOX.`
+    : "Все матчи Чувашии сегодня: live-счёт, серии команд, дисквалификации, турнирные таблицы по футболу 11×11, 8×8, 6×6 и мини-футболу.";
+  // v1.0.81 (SEO): og-карточка формата + twitter-карточка главной
   return {
     title,
-    description: link
-      ? `Livescore ${FORMAT_TITLES[link.code] ?? link.label} в Чувашии: сегодняшние матчи, live-счёт, турнирные таблицы, бомбардиры и календарь на SCORESBOX.`
-      : "Все матчи Чувашии сегодня: live-счёт, серии команд, дисквалификации, турнирные таблицы по футболу 11×11, 8×8, 6×6 и мини-футболу.",
+    description: desc,
     alternates: { canonical: link ? `/?format=${link.code}` : "/" },
+    openGraph: { title, description: desc, images: [{ url: "/brand/og-default.png", width: 1200, height: 630, alt: title }] },
+    twitter: { card: "summary_large_image", title, description: desc },
   };
 }
 

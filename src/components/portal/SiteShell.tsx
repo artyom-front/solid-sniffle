@@ -429,7 +429,9 @@ export default function SiteShell({ overview, banners, statBlocks, branding, chi
       <header className="sticky top-0 z-40 border-b border-sline bg-s0/95 backdrop-blur">
         <div className={cn("mx-auto flex h-14 w-full items-center gap-3 px-4 min-[768px]:h-16", SITE_WIDTH)}>
           <a href="/" className="flex min-w-0 items-center" aria-label="SCORESBOX — на главную">
-            <BrandLogo branding={branding} subtitle={BRAND.tagline} variant="dark" height={44} />
+            {/* v1.0.81 (feedback80 №3): на смартфоне лого — компактный
+                горизонтальный лок-ап 28px (не вертикаль-плашка 44px) */}
+            <BrandLogo branding={branding} subtitle={BRAND.tagline} variant="dark" height={44} compactMobile />
           </a>
 
           <button

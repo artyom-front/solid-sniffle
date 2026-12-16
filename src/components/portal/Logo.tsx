@@ -314,6 +314,7 @@ export function BrandLogo({
   subtitle,
   subtitleClassName,
   className,
+  compactMobile,
 }: {
   branding?: BrandingDTO | null;
   height?: number;
@@ -321,6 +322,11 @@ export function BrandLogo({
   subtitle?: string;
   subtitleClassName?: string;
   className?: string;
+  /** v1.0.81 (feedback80 №3): на смартфоне вместо двухъярусной
+   *  вертикали (высокая плашка ~44px) — компактный горизонтальный
+   *  лок-ап [знак-поле] + «scores·box» высотой 28px, как у
+   *  современных спортивных порталов. Десктоп (≥768px) не меняется. */
+  compactMobile?: boolean;
 }) {
   const url =
     variant === "light"
@@ -338,6 +344,15 @@ export function BrandLogo({
           style={{ height }}
           className="w-auto max-w-[200px] object-contain sm:max-w-[260px]"
         />
+      ) : compactMobile && height > 32 ? (
+        // СМАРТФОН (feedback80 №3): вертикаль 44px — высокая плашка,
+        // вордрмарк мелкий; компактнее и современнее — горизонтальный
+        // лок-ап одной строкой: знак-поле + scores·box, высота 28px
+        // (≥768px — обычная вертикаль, CSS-переключение без JS)
+        <>
+          <LogoHorizontal height={28} variant="dark" className="md:hidden" />
+          <LogoVertical size={Math.round(height * VERTICAL_ASPECT)} variant={variant} className="hidden md:block" />
+        </>
       ) : height <= 32 ? (
         // МАЛЫЙ лок-ап ≤32px (feedback53): двухъярусная вертикаль
         // «scores / b[поле]x» в этом размере не читается — малый знак

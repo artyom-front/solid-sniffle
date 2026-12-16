@@ -31,11 +31,18 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const tabTitle = tabKey && TAB_TITLES[tabKey] ? ` — ${TAB_TITLES[tabKey]}` : "";
   const title = `${league.name}${tabTitle}`;
   const desc = `${league.name}: расписание и результаты матчей, турнирная таблица, бомбардиры, дисквалификации и судьи на SCORESBOX — портале футбола Чувашии.`;
+  // v1.0.81 (SEO): twitter-карточка + og:image
   return {
     title,
     description: desc,
     alternates: { canonical: tabKey ? `/league/${league.id}/${tabKey}` : `/league/${league.id}` },
-    openGraph: { title, description: desc },
+    openGraph: {
+      title,
+      description: desc,
+      type: "article",
+      images: [{ url: "/brand/og-default.png", width: 1200, height: 630, alt: `SCORESBOX — ${league.name}` }],
+    },
+    twitter: { card: "summary_large_image", title, description: desc },
   };
 }
 

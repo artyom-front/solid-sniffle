@@ -11,6 +11,7 @@ import { toMatchDTO, seasonStandings, loadSeasonData } from "@/lib/queries";
 import { seasonPlayerStats, refereeStats } from "@/lib/engine/stats";
 import { buildSignalsContext, matchSignals, computeStreak, plural, type MatchSignals } from "@/lib/engine/signals";
 import { DEFAULT_FORMAT_LINKS, FORMAT_CODE_RE } from "@/lib/labels";
+import { cache } from "react";
 
 /** Порог «разгрома» для превью: 10+ мячей в одном матче */
 export const ROUT_THRESHOLD = 10;
@@ -28,7 +29,10 @@ const emptySignalsContext: Parameters<typeof matchSignals>[1] = {
 // Обзор портала
 // ============================================================
 
-export async function getOverview() {
+/** Обзор портала (v1.0.81: react cache — на запрос главной уходит ОДИН
+ *  дедуплицированный запрос в БД вместо двух: generateMetadata и рендер
+ *  обе вызывали getOverview независимо). */
+export const getOverview = cache(async () => {
   const [leagues, formatLinks] = await Promise.all([
     db.league.findMany({
       include: { seasons: { orderBy: { startDate: "desc" } } },
@@ -75,9 +79,9 @@ export async function getOverview() {
     })),
     stats: { persons, teams, matches, goals, events, activeSuspensions, clubs, referees },
   };
-}
+});
 
-export async function getBanners() {
+export const getBanners = cache(async () => {
   const now = new Date();
   const banners = await db.banner.findMany({
     where: {
@@ -95,7 +99,7 @@ export async function getBanners() {
       markSize: b.markSize, markOpacity: b.markOpacity,
     })),
   };
-}
+});
 
 // ============================================================
 // Стат-карточки правой колонки (v1.0.29)
@@ -122,15 +126,17 @@ export async function getStatBlocks() {
 // ============================================================
 
 /** Видимые виды футбола (админка: FormatLink), по порядку сортировки.
- *  Пусто в БД — откат к базовой четвёрке. Одна форма для SSR и API. */
-export async function getFormatLinks() {
+ *  Пусто в БД — откат к базовой четвёрке. Одна форма для SSR и API.
+ *  v1.0.81: react cache — generateMetadata и рендер главной вызывают
+ *  дважды за запрос; дедупликация экономит один лишний запрос к БД. */
+export const getFormatLinks = cache(async () => {
   const links = await db.formatLink.findMany({ where: { isVisible: true }, orderBy: { sortOrder: "asc" } });
   const formats =
     links.length > 0
       ? links.map((f) => ({ code: f.code, label: f.label, sortOrder: f.sortOrder }))
       : DEFAULT_FORMAT_LINKS.map((f, i) => ({ ...f, sortOrder: (i + 1) * 10 }));
   return { formats };
-}
+});
 
 // ============================================================
 // Livescore-лента по дате (МСК) и формату

@@ -36,15 +36,20 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       ? `${m.homeTeam.name} — ${m.awayTeam.name}, LIVE ${m.homeScore ?? 0}:${m.awayScore ?? 0}. ${m.league.name}, ${mskDateTitle(m.kickoff)}. Протокол, составы, превью и статистика на SCORESBOX.`
       : `${m.homeTeam.name} — ${m.awayTeam.name}${score ? ` (${score.trim()})` : ""}. ${m.league.name}${m.round ? `, ${m.round}-й тур` : ""}, ${mskDateTitle(m.kickoff)}, ${m.stadium ? m.stadium.name + ", " + (m.stadium.city ?? "") : ""}. Превью, хронология, составы и таблица на SCORESBOX.`;
 
+  const cleanDesc = desc.replace(/\s+/g, " ").trim();
+  // v1.0.81 (SEO): twitter-карточка + og:image (мессенджеры делают
+  // превью ссылки на матч с большой картинкой)
   return {
     title,
-    description: desc.replace(/\s+/g, " ").trim(),
+    description: cleanDesc,
     alternates: { canonical: `/match/${m.id}` },
     openGraph: {
       title,
-      description: desc.replace(/\s+/g, " ").trim(),
+      description: cleanDesc,
       type: "article",
+      images: [{ url: "/brand/og-default.png", width: 1200, height: 630, alt: `SCORESBOX — ${title}` }],
     },
+    twitter: { card: "summary_large_image", title, description: cleanDesc },
   };
 }
 

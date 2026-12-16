@@ -32,6 +32,15 @@ interface Props {
 
 type StatusFilter = "all" | "live" | "finished";
 
+/** v1.0.81 (SEO, h1): человеческая подпись формата для заголовка ленты.
+ *  4 базовых формата + фолбэк «разрешённый код» для кастомных из админки. */
+const FORMAT_H1: Record<string, string> = {
+  F11: "футбол 11×11",
+  F8: "футбол 8×8",
+  F6: "футбол 6×6",
+  FUTSAL: "мини-футбол",
+};
+
 /** Лимит промотки дат влево/вправо от сегодня */
 const DATE_RANGE = 10;
 
@@ -111,6 +120,15 @@ export default function MatchDayView({ format, version, initialDay, infeedBanner
 
   return (
     <div className="space-y-3">
+      {/* v1.0.81 (SEO): H1 главной. «Матчи сегодня — {дата}» визуально
+          НУЖЕН и людям (контекст ленты), и поисковикам — до сих пор на
+          главной не было ни одного h1. Визуально совпадает с секцией
+          (text-sm/700), НЕ ломает однорядную панель фильтров ниже.
+          sr-only не используем: живой заголовок полезнее. */}
+      <h1 className="px-1 text-sm font-bold leading-tight text-ink">
+        {format === "all" ? "Матчи сегодня — футбол Чувашии" : `Матчи сегодня — ${FORMAT_H1[format] ?? format}`}
+        <span className="ml-2 font-normal text-ink3">{dateLabelShort}</span>
+      </h1>
       {/* ---------- Панель даты и фильтров (Р-11 + фидбек 2026-10-01):
           ВСЕГДА ОДНА строка h-12 на ЛЮБОМ девайсе (даже iPhone SE 375px /
           Android 360px): [‹ 32] [дата] [› 32] … [● Live][Завершённые].

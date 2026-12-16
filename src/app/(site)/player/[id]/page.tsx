@@ -28,11 +28,19 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const cur = p.registrations[0];
   const title = `${p.name} — статистика и карьера`;
   const desc = `${p.name} — ${role}${cur ? `, ${cur.team.name} (${cur.season.league})` : ""}: статистика по сезонам, голы, ассисты, карточки${p.isReferee ? ", судейская карьера и рейтинг" : ""} на SCORESBOX.`;
+  // v1.0.81 (SEO): og:type article + twitter-карточка с картинкой —
+  // соцсети и мессенджеры делают превью ссылки со сниппетом
   return {
     title,
     description: desc,
     alternates: { canonical: `/player/${p.id}` },
-    openGraph: { title, description: desc },
+    openGraph: {
+      title,
+      description: desc,
+      type: "article",
+      images: [{ url: "/brand/og-default.png", width: 1200, height: 630, alt: `SCORESBOX — ${p.name}` }],
+    },
+    twitter: { card: "summary_large_image", title, description: desc },
   };
 }
 

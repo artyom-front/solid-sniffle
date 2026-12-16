@@ -26,11 +26,18 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const s = data.stadium;
   const title = `${s.name} — матчи и статистика стадиона`;
   const desc = `${s.name}${s.city ? `, ${s.city}` : ""}: сыгранные и предстоящие матчи${s.capacity ? `, вместимость ${s.capacity} зрителей` : ""}, средняя результативность на SCORESBOX.`;
+  // v1.0.81 (SEO): twitter-карточка + og:image
   return {
     title,
     description: desc,
     alternates: { canonical: `/stadium/${s.id}` },
-    openGraph: { title, description: desc },
+    openGraph: {
+      title,
+      description: desc,
+      type: "article",
+      images: [{ url: "/brand/og-default.png", width: 1200, height: 630, alt: `SCORESBOX — ${s.name}` }],
+    },
+    twitter: { card: "summary_large_image", title, description: desc },
   };
 }
 

@@ -27,11 +27,18 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const pos = data.standings[0];
   const title = `${t.name} — состав, матчи и статистика`;
   const desc = `${t.name}${t.club ? ` (${t.club.name})` : ""}: состав по сезонам${pos ? `, ${pos.position}-е место в ${pos.season.league.name}` : ""}, результаты матчей, бомбардиры и тренеры на SCORESBOX.`;
+  // v1.0.81 (SEO): twitter-карточка + og:image
   return {
     title,
     description: desc,
     alternates: { canonical: `/team/${t.id}` },
-    openGraph: { title, description: desc },
+    openGraph: {
+      title,
+      description: desc,
+      type: "article",
+      images: [{ url: "/brand/og-default.png", width: 1200, height: 630, alt: `SCORESBOX — ${t.name}` }],
+    },
+    twitter: { card: "summary_large_image", title, description: desc },
   };
 }
 
