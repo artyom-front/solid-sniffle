@@ -97,3 +97,7 @@ backups/
 public/download/*.git-bundle
 public/download/*.git-bundle.part0*
 public/download/*.sha256
+# feedback84: ИСКЛЮЧЕНИЕ — маленький инкрементальный бандл версиируется
+# (16 КБ, один файл на релиз, переживает рестарты песочницы; полные
+# бандлы по-прежнему НЕ версионируются)
+!public/download/scoresbox-*-inc.git-bundle

@@ -64,7 +64,7 @@ git push origin v1.0.84
 
 Проверка целостности склейки (опционально):
 `Get-FileHash scoresbox-2026-12-16-feedback84.git-bundle -Algorithm SHA256`
-должен дать `1ae5692949dc…` (полный список сумм — в .sha256).
+должен дать `47badc2ede63…` (полный список сумм — в .sha256).
 
 После push: CI (quality+integration) зелёный → тег v1.0.83
 запускает CD: сборка образа, миграции, health-check →
