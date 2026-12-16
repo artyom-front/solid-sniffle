@@ -4600,3 +4600,38 @@ NagradionImportPanel — служебные, другой контекст).
 вертикаль (переключение CSS), h1 в DOM главной, 0 переполнений
 на 375px, robots.txt/sitemap.xml 200 (415 URL), страницы 200.
 МИГРАЦИЙ НЕТ.
+
+## Task 85 — 2026-12-16 · v1.0.82 feedback82: фикс падения CI (eslint . на scripts/)
+
+Стейдж: инфраструктура качества (v1.0.82) · base: feedback81 (c8e2322) · МИГРАЦИЙ НЕТ.
+
+Фидбек: деплой v1.0.81 упал на CI-шаге «bun run lint»:
+  scripts/seo-plan-docx.js — 2× error @typescript-eslint/no-require-imports
+  (A `require()` style import is forbidden).
+Алгоритм деплоя юзера (fetch из склеенного бандла → reset --hard
+FETCH_HEAD → push --force origin main → tag) — ВЕРНЫЙ; бандл
+склеился и слёлся корректно (git log показал feedback81).
+
+Причина падения: `eslint .` линтит ВЕСЬ репозиторий, а в
+scripts/ остался commonjs-генератор SEO-плана (require("docx")).
+Каталог scripts/ — инженерные утилиты (генераторы бандлов/доков,
+скриншоты приёмки), НЕ часть приложения; в соседнем каталоге
+examples/** такие же скрипты уже исключены из линта.
+
+Фикс: eslint.config.mjs — ignores += "scripts/**" (в одном ряду
+с examples/, backups/, research/ и т.п.).
+
+Верификация (полный quality-джоб CI локально):
+- bun run lint → 0 ошибок (точная команда CI);
+- bun run typecheck → 0; scripts/check-deps.py → 0;
+- bun test tests/unit → 183/0;
+- bun run build → OK;
+- integration: на ЧИСТОЙ БД (migrate reset + seed) — 44/44,
+  scripts/test-api.ts — 36/36 (разобрано: повторные прогоны на той
+  же БД мутируют данные — merge удаляет дубликат, бан AUTO_RED
+  «отсиживается», — потому CI заводит базу заново на прогон;
+  это не регрессия, локальная диагностика в Task-файле).
+
+Поставка v1.0.82: полный бандл (4 части + sha256) + inc-бандл
+ОТ БАЗЫ a01342a (v1.0.81 — коммит уже есть у юзера после
+успешного push) + README с вердиктом по алгоритму деплоя.

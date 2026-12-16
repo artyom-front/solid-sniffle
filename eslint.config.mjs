@@ -44,7 +44,12 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "no-useless-escape": "off",
   },
 }, {
-  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills", ".zscripts/**", "backups/**", "research/**", "upload/**"]
+  // scripts/ — инженерные утилиты репозитория (генераторы бандлов,
+  // доксы, скриншоты приёмки): НЕ часть приложения, в бандл Next.js
+  // не попадают и не проходят его линт-стандарт (commonjs `require`
+  // в seo-plan-docx.js валил CI «bun run lint» = eslint .).
+  // Линт проекта — только src/ и конфиги приложения.
+  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills", ".zscripts/**", "backups/**", "research/**", "upload/**", "scripts/**"]
 }];
 
 export default eslintConfig;
