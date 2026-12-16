@@ -80,12 +80,23 @@ FIELD_SIZE = 108.0     # сторона поля (бриф: «равен бук�
 FIELD_GAP = 9.0        # зазор b—поле и поле—x
 LINE_GAP = 12.0        # «межстрочный зазор минимальный» (ink scores → ink box)
 SCORES_TRACK = 0.0     # плотный трекинг
+# v1.0.83 (feedback82): пик-высоты букв «b»/«x» выравниваются ПО ЗНАКУ:
+# ascender «b» (147) не выпирает над полем (108), декскриптор «x» не
+# мельче — обе буквы в габарит 108, как прямоугольник поля-знака.
+BOX_FIT = "asc"        # "asc" = габарит по ascender «b» (пик против знака)
 
 # ── горизонтальная композиция: тюнинг ───────────────────────────────────
-HW_MARK = 64.0         # знак-поле (в сетке лока-апа; 32px в шапке 56px)
+HW_MARK = 64.0         # знак-поле (в сетке лока-упа; 32px в шапке 56px)
 HW_GAP = 13.0          # знак → слово
 HW_WORD_X = 33.0       # x-height слова «scoresbox» (Baloo 2 Bold)
 HW_TRACK = 2.2         # лёгкий трекинг слова
+
+# ── вордмарк-композиция (v1.0.83, feedback82 №2): ТОЛЬКО слово «scoresbox»
+# без знака-поля — мобильный лого шапки (в линию со знаком «выглядит ужасно
+# и разноразмерно» — фидбек). Слово то же, что в горизонтальной, но с
+# собственным кеглем: WORDMOB_X — высота ink строки (x-height) в юнитах. ──
+WORDMOB_X = 33.0       # x-height слова «scoresbox» (Baloo 2 Bold)
+WORDMOB_TRACK = 2.2    # трекинг — как в горизонтальной
 
 
 def num(v: float) -> str:
@@ -211,6 +222,25 @@ def build_vertical():
     b = B800.path("b", sb, 0, 0)
     xg = B800.path("x", sb, 0, 0)
     b_asc = -b["bbox"][1]  # высота «b» над базовой линией
+    x_desc = xg["bbox"][3]  # глубина декскриптора «x» под базовой
+
+    # v1.0.83 (feedback82): «b» и «x» — одного габарита по высоте со
+    # знаком-полем (side FIELD_SIZE): ascender «b» и ascender «x»
+    # (у «x» — по верхним серифам контура) НЕ выпирают над полем и не
+    # меньше его. Кегль подгоняется по НАИБОЛЬШЕМУ из пик-габаритов букв
+    # относительно стороны поля; знак центрируется на общей baseline.
+    b_h = b["bbox"][3] - b["bbox"][1]      # полная ink-высота «b» (asc+desc)
+    x_h = xg["bbox"][3] - xg["bbox"][1]    # полная ink-высота «x»
+    if BOX_FIT == "asc":
+        # ascender «b» — самый высокий пик; приравниваем его к стороне поля
+        fit_scale = FIELD_SIZE / b_asc
+        sb *= fit_scale
+        b = B800.path("b", sb, 0, 0)
+        xg = B800.path("x", sb, 0, 0)
+        b_asc = -b["bbox"][1]
+        x_desc = xg["bbox"][3]
+        b_h = b["bbox"][3] - b["bbox"][1]
+        x_h = xg["bbox"][3] - xg["bbox"][1]
 
     # нижняя строка: b [поле] x
     bx = -b["bbox"][0]                                    # b ink-left → 0
@@ -253,6 +283,8 @@ def build_vertical():
     box_base = sc_base + ink[3] + LINE_GAP + b_asc
     bf = B800.path("b", sb, bx, box_base)
     xf = B800.path("x", sb, xox, box_base)
+    # знак-поле: верх на уровне ascender «b», низ — baseline (габарит
+    # букв совпадает со стороной поля по построению fit_scale)
     field = (fx, box_base - FIELD_SIZE, FIELD_SIZE)
 
     ib = ink_bbox([*parts, bf, xf])
@@ -264,6 +296,9 @@ def build_vertical():
         "ratio": BOX_X / (ss * B500.sxh),
         "line_w": line_w,
         "b_asc": b_asc,
+        "b_h": b_h,
+        "x_h": x_h,
+        "x_desc": x_desc,
         "field": list(field),
         "grad_y": [box_base - b_asc, box_base],
     }
@@ -299,6 +334,52 @@ def vertical_svg(mode: str, m: dict, sc_path: str, box_path: str) -> str:
         f'<path d="{sc_path}" fill="{sc_fill}"/>'
         f'<path d="{box_path}" fill="{box_fill}"/>'
         f"{field}"
+        f"</svg>"
+    )
+
+
+# ══════════════════════════════════════════════ ВОРДМАРК ═════════════════
+def build_wordmark():
+    """«scoresbox» БЕЗ знака-поля (v1.0.83, feedback82 №2): мобильный лого
+    шапки — только слово, ink-габарит задаёт viewBox, буквы одного кегля
+    («разноразмерность» исключена по построению)."""
+    sw = WORDMOB_X / B700.sxh
+    parts, xx = [], 0.0
+    for ch in "scoresbox":
+        g = B700.path(ch, sw, xx, 0)
+        parts.append(g)
+        xx += g["adv"] + WORDMOB_TRACK
+    ink = ink_bbox(parts)
+    dx = -ink[0]
+    parts, xx = [], dx
+    for ch in "scoresbox":
+        g = B700.path(ch, sw, xx, 0)
+        parts.append(g)
+        xx += g["adv"] + WORDMOB_TRACK
+    ink = ink_bbox(parts)
+    sc_path, bx_path = merged(parts[:6]), merged(parts[6:])
+    vb = [ink[0], ink[1], ink[2] - ink[0], ink[3] - ink[1]]
+    return {
+        "vb": vb,
+        "word_xh": WORDMOB_X,
+        "ink_h": ink[3] - ink[1],
+    }, sc_path, bx_path
+
+
+def wordmark_svg(mode: str, m: dict, sc_path: str, bx_path: str) -> str:
+    """mode: dark | light | mono."""
+    if mode == "light":
+        sc_fill, bx_fill = INK, GOLD_DEEP
+    elif mode == "mono":
+        sc_fill = bx_fill = "#FFFFFF"
+    else:
+        sc_fill, bx_fill = WHITE, GOLD
+    vb = m["vb"]
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{num(vb[0])} {num(vb[1])} '
+        f'{num(vb[2])} {num(vb[3])}">'
+        f'<path d="{sc_path}" fill="{sc_fill}"/>'
+        f'<path d="{bx_path}" fill="{bx_fill}"/>'
         f"</svg>"
     )
 
@@ -423,7 +504,7 @@ def vertical_svg_body(m, sc_path, box_path) -> str:
 
 
 # ══════════════════════════════════════════════ logo-paths.ts ══════════
-def build_ts(vm, sc_v, bx_v, hm, sc_h, bx_h) -> str:
+def build_ts(vm, sc_v, bx_v, hm, sc_h, bx_h, wm, sc_w, bx_w) -> str:
     def arr(v):
         return "[" + ", ".join(num(x) for x in v) + "]"
 
@@ -474,6 +555,14 @@ export const HORIZONTAL = {{
   field: {{ x: 0, y: 0, size: {num(HW_MARK)} }},
 }};
 
+/** ВОРДМАРК «scoresbox» без знака-поля (v1.0.83, feedback82 №2):
+ *  мобильный лого шапки — только слово, одного кегля. */
+export const WORDMARK = {{
+  vb: {arr(wm["vb"])},
+  scores: "{sc_w}",
+  box: "{bx_w}",
+}};
+
 /** Цвета бренда (токены брифа v1.0.47). */
 export const LOGO47_COLORS = {{
   gold: "{GOLD}",
@@ -493,15 +582,22 @@ def main() -> None:
 
     vm, sc_v, bx_v = build_vertical()
     hm, sc_h, bx_h = build_horizontal()
+    wm, sc_w, bx_w = build_wordmark()
 
     print("VERTICAL vb:", [round(v, 1) for v in vm["vb"]],
           "| scores x-height:", round(vm["scores_xh"], 1),
           "| ratio box/scores:", round(vm["ratio"], 2),
           "| line_w:", round(vm["line_w"], 1),
-          "| b_asc:", round(vm["b_asc"], 1))
+          "| b_asc:", round(vm["b_asc"], 1),
+          "| b_h:", round(vm["b_h"], 1), "= field 108",
+          "| x_h:", round(vm["x_h"], 1),
+          "| x_desc:", round(vm["x_desc"], 1))
     print("HORIZONTAL vb:", [round(v, 1) for v in hm["vb"]],
           "| word x-height:", round(hm["word_xh"], 1),
           "| b_asc(word):", round(hm["b_asc"], 1))
+    print("WORDMARK vb:", [round(v, 1) for v in wm["vb"]],
+          "| ink_h:", round(wm["ink_h"], 1),
+          "| ratio:", round(wm["vb"][2] / wm["vb"][3], 2))
 
     outs = {
         "vertical-dark.svg": vertical_svg("dark", vm, sc_v, bx_v),
@@ -510,6 +606,9 @@ def main() -> None:
         "vertical-mono-black.svg": vertical_svg("mono-black", vm, sc_v, bx_v),
         "horizontal-dark.svg": horizontal_svg("dark", hm, sc_h, bx_h),
         "horizontal-light.svg": horizontal_svg("light", hm, sc_h, bx_h),
+        "wordmark-dark.svg": wordmark_svg("dark", wm, sc_w, bx_w),
+        "wordmark-light.svg": wordmark_svg("light", wm, sc_w, bx_w),
+        "wordmark-mono-white.svg": wordmark_svg("mono", wm, sc_w, bx_w),
         "mark-full.svg": (
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">'
             + field_fragment(MARK, 0, 0, 64, "mk47f", fill=GOLD) + "</svg>"
@@ -534,7 +633,7 @@ def main() -> None:
     with open(os.path.join(ROOT, "src", "app", "icon.svg"), "w", encoding="utf-8") as f:
         f.write(outs["mark-simple.svg"])
 
-    ts = build_ts(vm, sc_v, bx_v, hm, sc_h, bx_h)
+    ts = build_ts(vm, sc_v, bx_v, hm, sc_h, bx_h, wm, sc_w, bx_w)
     p = os.path.join(ROOT, "src", "components", "portal", "logo-paths.ts")
     with open(p, "w", encoding="utf-8") as f:
         f.write(ts)

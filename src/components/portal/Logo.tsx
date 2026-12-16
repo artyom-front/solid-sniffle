@@ -40,6 +40,7 @@ import {
   HORIZONTAL,
   LOGO47_COLORS,
   VERTICAL,
+  WORDMARK,
   type FieldGeom,
 } from "./logo-paths";
 import { SB_MARK } from "./sb-paths";
@@ -154,6 +155,49 @@ export function LogoMark({
           <path d={SB_MARK.b} fill={ink} />
         </>
       )}
+    </svg>
+  );
+}
+
+/** ВОРДМАРК «scoresbox» БЕЗ знака-поля (v1.0.83, feedback82 №2):
+ *  мобильный лого шапки. Знак-поле в одну строку с текстом смотрелся
+ *  разноразмерно — на смартфоне остаётся ТОЛЬКО слово, буквы одного
+ *  кегля (пути из logo-paths.ts, WORDMARK). height — ink-высота строки
+ *  в px; variant: dark (по умолчанию) | light | mono. */
+export function LogoWordmark({
+  height = 28,
+  variant = "dark",
+  mono = false,
+  className,
+}: {
+  height?: number;
+  variant?: "dark" | "light" | "mono";
+  mono?: boolean;
+  className?: string;
+}) {
+  const [x, y, w, h] = WORDMARK.vb;
+  const scFill = mono
+    ? "currentColor"
+    : variant === "light"
+      ? ink
+      : white;
+  const goldFill = mono
+    ? "currentColor"
+    : variant === "light"
+      ? goldOnLight
+      : gold;
+  return (
+    <svg
+      viewBox={`${x} ${y} ${w} ${h}`}
+      height={height}
+      width={(height * w) / h}
+      className={cn("shrink-0", mono && "text-current", className)}
+      role="img"
+      aria-label="SCORESBOX"
+      focusable="false"
+    >
+      <path d={WORDMARK.scores} fill={scFill} />
+      <path d={WORDMARK.box} fill={goldFill} />
     </svg>
   );
 }
@@ -322,10 +366,11 @@ export function BrandLogo({
   subtitle?: string;
   subtitleClassName?: string;
   className?: string;
-  /** v1.0.81 (feedback80 №3): на смартфоне вместо двухъярусной
-   *  вертикали (высокая плашка ~44px) — компактный горизонтальный
-   *  лок-ап [знак-поле] + «scores·box» высотой 28px, как у
-   *  современных спортивных порталов. Десктоп (≥768px) не меняется. */
+  /** v1.0.81 (feedback80 №3), ОБНОВЛЕНО v1.0.83 (feedback82 №2):
+   *  на смартфоне вместо двухъярусной вертикали (высокая плашка
+   *  ~44px) — компактный лого шапки: с v1.0.83 знак-поле УБРАН,
+   *  только вордмарк «scoresbox» ink-высотой 24px. Десктоп (≥768px)
+   *  не меняется. */
   compactMobile?: boolean;
 }) {
   const url =
@@ -345,12 +390,12 @@ export function BrandLogo({
           className="w-auto max-w-[200px] object-contain sm:max-w-[260px]"
         />
       ) : compactMobile && height > 32 ? (
-        // СМАРТФОН (feedback80 №3): вертикаль 44px — высокая плашка,
-        // вордрмарк мелкий; компактнее и современнее — горизонтальный
-        // лок-ап одной строкой: знак-поле + scores·box, высота 28px
+        // СМАРТФОН (v1.0.83, feedback82 №2): знак-поле в линию с текстом
+        // выглядел разноразмерно — убран ПОЛНОСТЬЮ, остаётся только
+        // вордмарк «scoresbox» ink-высотой 24px, буквы одного кегля
         // (≥768px — обычная вертикаль, CSS-переключение без JS)
         <>
-          <LogoHorizontal height={28} variant="dark" className="md:hidden" />
+          <LogoWordmark height={24} variant="dark" className="md:hidden" />
           <LogoVertical size={Math.round(height * VERTICAL_ASPECT)} variant={variant} className="hidden md:block" />
         </>
       ) : height <= 32 ? (
