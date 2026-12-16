@@ -113,7 +113,7 @@ export function SetPasswordCard({ token, branding, onDone }: Props) {
         <div className="flex items-center gap-4">
           {/* v1.0.48: кастомный лого из админки либо встроенная
               вертикаль (v1.0.47, пути) + подпись контекста */}
-          <BrandLogo branding={branding} height={58} variant="dark" />
+          <BrandLogo branding={branding} height={48} variant="dark" />
           <div className="min-w-0">
             <p className="text-sm font-bold text-ink">SCORESBOX</p>
             <p className="text-xs text-ink3">{preview.kind === "invite" ? "приглашение · установка пароля" : "сброс пароля"}</p>

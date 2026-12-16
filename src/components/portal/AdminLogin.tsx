@@ -183,7 +183,7 @@ export default function AdminLogin({ branding, onLoggedIn }: Props) {
           <div className="stadium-glow flex items-center gap-4 px-5 py-4">
             {/* v1.0.48: кастомный лого из админки либо встроенная
                 вертикаль «scores / b[поле]x» (v1.0.47, пути) */}
-            <BrandLogo branding={branding} height={58} variant="dark" />
+            <BrandLogo branding={branding} height={48} variant="dark" />
             <div className="min-w-0">
               <p className="text-sm font-bold text-ink">Вход для сотрудников</p>
               <p className="text-xs text-ink3">ФФЧ · scoresbox.ru</p>

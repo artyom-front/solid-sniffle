@@ -224,25 +224,29 @@ def build_vertical():
     b_asc = -b["bbox"][1]  # высота «b» над базовой линией
     x_desc = xg["bbox"][3]  # глубина декскриптора «x» под базовой
 
-    # v1.0.83 (feedback82): «b» и «x» — одного габарита по высоте со
-    # знаком-полем (side FIELD_SIZE): ascender «b» и ascender «x»
-    # (у «x» — по верхним серифам контура) НЕ выпирают над полем и не
-    # меньше его. Кегль подгоняется по НАИБОЛЬШЕМУ из пик-габаритов букв
-    # относительно стороны поля; знак центрируется на общей baseline.
+    # v1.0.84 (feedback83): ДИСБАЛАНС v1.0.83 — «x» кеглем «b» имел ink
+    # 82.3 юн против 108 у «b»/поля и «выпадала» из строки. Теперь ЕДИНЫЙ
+    # ink-габарит над baseline для ВСЕХ трёх элементов = стороне поля:
+    # ascender «b» = 108 (пик «b» == верх знака, как просил фидбек №1),
+    # ascender «x» тоже = 108 — у «x» СВОЙ кегль (крупнее), литера
+    # занимает ту же высоту над базой, что «b» и знак. «Поле НЕ трогаем»
+    # — оно эталон габарита (rect 64×64 rx 11.2 из DOM-фрагмента юзера).
+    if BOX_FIT == "asc":
+        # «b»: ascender приравнен к стороне поля
+        fit_b = FIELD_SIZE / b_asc
+        sb *= fit_b
+        b = B800.path("b", sb, 0, 0)
+        b_asc = -b["bbox"][1]
+        # «x»: СВОЙ кегль — ascender «x» приравнен к стороне поля
+        sx_scale = FIELD_SIZE / (-xg["bbox"][1]) if -xg["bbox"][1] > 0 else fit_b
+        xg = B800.path("x", sb * 0 + (BOX_X / B800.sxh) * sx_scale, 0, 0)
+        x_desc = xg["bbox"][3]
     b_h = b["bbox"][3] - b["bbox"][1]      # полная ink-высота «b» (asc+desc)
     x_h = xg["bbox"][3] - xg["bbox"][1]    # полная ink-высота «x»
-    if BOX_FIT == "asc":
-        # ascender «b» — самый высокий пик; приравниваем его к стороне поля
-        fit_scale = FIELD_SIZE / b_asc
-        sb *= fit_scale
-        b = B800.path("b", sb, 0, 0)
-        xg = B800.path("x", sb, 0, 0)
-        b_asc = -b["bbox"][1]
-        x_desc = xg["bbox"][3]
-        b_h = b["bbox"][3] - b["bbox"][1]
-        x_h = xg["bbox"][3] - xg["bbox"][1]
 
-    # нижняя строка: b [поле] x
+    # нижняя строка: b [поле] x — «x» кеглем sx (v1.0.84: свой кегль,
+    # asc == стороне поля), «b» кеглем sb
+    sx = sb * 0 + (BOX_X / B800.sxh) * sx_scale  # кегль «x» (пере-вычислен)
     bx = -b["bbox"][0]                                    # b ink-left → 0
     fx = (b["bbox"][2] - b["bbox"][0]) + FIELD_GAP        # x поля
     xox = fx + FIELD_SIZE + FIELD_GAP - xg["bbox"][0]     # origin «x»
@@ -282,7 +286,7 @@ def build_vertical():
     # baseline «box»: ink-bottom scores + LINE_GAP + asc «b»
     box_base = sc_base + ink[3] + LINE_GAP + b_asc
     bf = B800.path("b", sb, bx, box_base)
-    xf = B800.path("x", sb, xox, box_base)
+    xf = B800.path("x", sx, xox, box_base)
     # знак-поле: верх на уровне ascender «b», низ — baseline (габарит
     # букв совпадает со стороной поля по построению fit_scale)
     field = (fx, box_base - FIELD_SIZE, FIELD_SIZE)

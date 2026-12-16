@@ -374,8 +374,9 @@ export default function AdminShell({ user, version, bump, onReload, branding, fo
       {/* ---------- Сайдбар (десктоп) ---------- */}
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-zinc-200 bg-white lg:flex">
         <button className="flex items-center gap-2.5 border-b border-zinc-200 px-5 py-4" onClick={() => navigate("/")} aria-label="На сайт">
-          {/* v1.0.48: двухъярусный лого (или кастомный из «Брендинг») */}
-          <BrandLogo branding={branding} variant="light" height={42} subtitle="панель управления" subtitleClassName="mt-0.5 text-xs font-medium" />
+          {/* v1.0.48: двухъярусный лого (или кастомный из «Брендинг»);
+              v1.0.84: 32px — плашка py-4 (~56px контента), 50% канон */}
+          <BrandLogo branding={branding} variant="light" height={32} subtitle="панель управления" subtitleClassName="mt-0.5 text-xs font-medium" />
         </button>
 
         {nav()}
@@ -416,7 +417,7 @@ export default function AdminShell({ user, version, bump, onReload, branding, fo
             <SheetContent side="left" className="w-72 gap-0 p-0">
               <SheetTitle className="sr-only">Меню админки</SheetTitle>
               <div className="flex items-center gap-2.5 border-b border-zinc-200 px-5 py-4">
-                <BrandLogo branding={branding} variant="light" height={38} />
+                <BrandLogo branding={branding} variant="light" height={32} />
               </div>
               {nav(() => setMobileNav(false))}
             </SheetContent>

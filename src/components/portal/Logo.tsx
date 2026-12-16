@@ -389,13 +389,14 @@ export function BrandLogo({
           style={{ height }}
           className="w-auto max-w-[200px] object-contain sm:max-w-[260px]"
         />
-      ) : compactMobile && height > 32 ? (
-        // СМАРТФОН (v1.0.83, feedback82 №2): знак-поле в линию с текстом
+      ) : compactMobile && height >= 28 ? (
+        // СМАРТФОН (v1.0.84, feedback83): знак-поле в линию с текстом
         // выглядел разноразмерно — убран ПОЛНОСТЬЮ, остаётся только
-        // вордмарк «scoresbox» ink-высотой 24px, буквы одного кегля
+        // вордмарк «scoresbox», ink-высота ~1/3 шапки 56px = 20px
+        // (было 24 — «гигантское»); буквы одного кегля
         // (≥768px — обычная вертикаль, CSS-переключение без JS)
         <>
-          <LogoWordmark height={24} variant="dark" className="md:hidden" />
+          <LogoWordmark height={20} variant="dark" className="md:hidden" />
           <LogoVertical size={Math.round(height * VERTICAL_ASPECT)} variant={variant} className="hidden md:block" />
         </>
       ) : height <= 32 ? (

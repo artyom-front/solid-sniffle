@@ -429,9 +429,10 @@ export default function SiteShell({ overview, banners, statBlocks, branding, chi
       <header className="sticky top-0 z-40 border-b border-sline bg-s0/95 backdrop-blur">
         <div className={cn("mx-auto flex h-14 w-full items-center gap-3 px-4 min-[768px]:h-16", SITE_WIDTH)}>
           <a href="/" className="flex min-w-0 items-center" aria-label="SCORESBOX — на главную">
-            {/* v1.0.81 (feedback80 №3): на смартфоне лого — компактный
-                горизонтальный лок-ап 28px (не вертикаль-плашка 44px) */}
-            <BrandLogo branding={branding} subtitle={BRAND.tagline} variant="dark" height={44} compactMobile />
+            {/* v1.0.84 (feedback83): лого — 50% высоты шапки (32px в
+                64px, канон 24–40px для шапок); было 44px = 69% —
+                «гигантское». Мобайл — вордмарк 20px */}
+            <BrandLogo branding={branding} subtitle={BRAND.tagline} variant="dark" height={32} compactMobile />
           </a>
 
           <button
@@ -583,7 +584,9 @@ export default function SiteShell({ overview, banners, statBlocks, branding, chi
       <footer className="relative z-10 mt-auto border-t border-sline bg-[#07090d]">
         <div className={cn("mx-auto flex w-full flex-col gap-2 px-4 py-6 text-xs text-ink3 sm:flex-row sm:items-center sm:justify-between", SITE_WIDTH)}>
           <p className="flex items-center gap-2 text-ink">
-            <BrandLogo branding={branding} variant="dark" height={40} />
+            {/* v1.0.84: футер-строка py-6 (~40px контента) — лого 32px,
+                пропорция шапки */}
+            <BrandLogo branding={branding} variant="dark" height={32} />
             <span className="text-ink3">© {year} {BRAND.domain}</span>
           </p>
           <p>Матчи, турниры, таблицы, протоколы</p>
