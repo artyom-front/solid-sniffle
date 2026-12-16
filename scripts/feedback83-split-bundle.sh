@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# feedback83: разбиение полного бандла v1.0.83 на части ≤3.5МБ + sha256
+# feedback84: разбиение полного бандла v1.0.83 на части ≤3.5МБ + sha256
 set -euo pipefail
 
-SRC=/tmp/fb83-full.git-bundle
+SRC=/tmp/fb84-full.git-bundle
 OUT=/home/z/my-project/download
-NAME=scoresbox-2026-12-16-feedback83.git-bundle
+NAME=scoresbox-2026-12-16-feedback84.git-bundle
 PART=4
 
 cd "$OUT"

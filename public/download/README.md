@@ -1,71 +1,74 @@
-# Поставка SCORESBOX — v1.0.83 «feedback82-лого» (16.12.2026)
+# Поставка SCORESBOX — v1.0.84 «feedback83-лого» (16.12.2026)
 
-**Что это:** доработка логотипа по вашему фидбеку:
-(1) в вертикальном лого «scores / b[поле]x» буквы «b» и «x»
-подогнаны ТОЧНО в габарит знака-поля (иконки 64×64, rx 11.2 из
-вашего DOM-фрагмента): ascender «b» приравнен к стороне знака —
-буква больше НЕ выпирает над полем и не меньше его, «x» — того же
-кегля; (2) в мобильной версии знак-поле (лого-иконка) убран
-ВООБЩЕ — в шапке на смартфоне остаётся только слово «scoresbox»
-одного кегля (24px), разноразмерной «линии» больше нет.
-Десктоп (≥768px) — прежняя вертикаль, но с выровненными буквами.
+**Что это:** финиш лого по вашему фидбеку: (1) буква
+«x» в строке «b[поле]x» — СВОЙ кегль, ascender приравнен к высоте
+знака-поля: теперь «b», «x» и поле — ЕДИНЫЙ габарит (в v1.0.83 «x»
+оставался кеглем «b» и «выпадал»: 21px против 28). Знак-поле НЕ
+увеличивался — он остался эталоном высоты строки; (2) размеры лого
+на страницах приведены к канону «50% высоты шапки»: шапка сайта
+32px (было 44 — «гигантское»), футер 32, админ-панель 32,
+авторизация 48, мобильный вордмарк 20px (36% шапки 56px). Внешний
+вид лого не менялся — только размеры.
 
 > ✅ **МИГРАЦИЙ НЕТ.** Деплой — обычный `git push`, ничего применять
 > не нужно.
 
-## 1. Что именно изменилось в лого (фидбек по DOM-фрагменту)
+## 1. Что именно изменилось (фидбек: «x выпадает», «лого гигантское»)
 
-Вы прислали `<rect width="64" height="64" rx="11.2" …>` — это
-знак-поле (иконка) внутри парадного лого. Была проблема: буква «b»
-рядом с ним имела ascender 147 юнитов против 108 у знака —
-«выпирала» над полем на ~36%. Теперь кегль букв подогнан так, что
-высота «b» над базовой линией = стороне знака ровно (108);
-верха совпадают, «x» — того же кегля. Проверено попиксельно на
-рендерах 4 размеров: верх «b» = верх знака (53 = 53 px),
-габарит b/поле = 1.02.
+Диагноз по вашему скрину: «b» и знак-поле были по 28px, «x» — 21px
+и начинался ниже — выпадала из строки. Причина: в v1.0.83 «x»
+масштабировался кеглем «b» (ink 82.3 юн при 108 у знака). Теперь
+«x» подобран СВОЙ кегль — ascender «x» == ascender «b» == стороне
+знака (108 юн). Результат (пиксельно): b 110.6 / x 110.4 / поле
+108 юн; на 32px-рендере шапки b/поле/x = 20/18/19px, разброс 2px
+(антиалиасинг). Дисбаланс устранён, знак-поле не раздут.
 
-Мобильная шапка (<768px): знак-поле убран полностью — только
-вордмарк «scoresbox» (буквы одного кегля, ink-высота 24px).
-Проверено DOM-снимком и пиксельным разбором скриншота 375px:
-контент лого — одна слитная группа, «scores»/«box» на общей
-baseline.
+Размеры на странице — стандарт (лого = 50% высоты шапки):
 
-## Правильный гайд деплоя v1.0.83 (Windows 11 / PowerShell)
+| Место | Было | Стало |
+|---|---|---|
+| Шапка сайта (≥768px) | 44px | 32px |
+| Мобильный вордмарк (<768px) | 24px | 20px (36% шапки 56px) |
+| Футер | 40px | 32px |
+| Админ-сайдбар / drawer | 42 / 38px | 32px |
+| Карточки входа/пароля | 58px | 48px (~1/3 карточки) |
 
-Вариант А — инкрементальный (прод уже на v1.0.82, 18 КБ):
+## Правильный гайд деплоя v1.0.84 (Windows 11 / PowerShell)
+
+Вариант А — инкрементальный (прод уже на v1.0.83, 13 КБ):
 
 ```powershell
 cd D:\project\scoresbox_bundle
-# скачайте scoresbox-2026-12-16-feedback83-inc.git-bundle сюда
-git fetch "scoresbox-2026-12-16-feedback83-inc.git-bundle" main
-git log --oneline -1 FETCH_HEAD   # → «feedback82-лого: v1.0.83 …»
+# скачайте scoresbox-2026-12-16-feedback84-inc.git-bundle сюда
+git fetch "scoresbox-2026-12-16-feedback84-inc.git-bundle" main
+git log --oneline -1 FETCH_HEAD   # → «feedback83: v1.0.84 …»
 git reset --hard FETCH_HEAD
 git push --force origin main
-git tag v1.0.83
-git push origin v1.0.83
+git tag v1.0.84
+git push origin v1.0.84
 ```
 
 Вариант Б — полный (прод на любой более ранней версии; 4 части):
 
 ```powershell
 cd D:\path\to\bundles   # папка, где лежат части
-cmd /c copy /b "scoresbox-2026-12-16-feedback83.git-bundle.part01+scoresbox-2026-12-16-feedback83.git-bundle.part02+scoresbox-2026-12-16-feedback83.git-bundle.part03+scoresbox-2026-12-16-feedback83.git-bundle.part04" "scoresbox-2026-12-16-feedback83.git-bundle"
+cmd /c copy /b "scoresbox-2026-12-16-feedback84.git-bundle.part01+scoresbox-2026-12-16-feedback84.git-bundle.part02+scoresbox-2026-12-16-feedback84.git-bundle.part03+scoresbox-2026-12-16-feedback84.git-bundle.part04" "scoresbox-2026-12-16-feedback84.git-bundle"
 cd D:\project\scoresbox_bundle
-git fetch "D:\path\to\bundles\scoresbox-2026-12-16-feedback83.git-bundle" main
-git log --oneline -1 FETCH_HEAD   # → «feedback82-лого: v1.0.83 …»
+git fetch "D:\path\to\bundles\scoresbox-2026-12-16-feedback84.git-bundle" main
+git log --oneline -1 FETCH_HEAD   # → «feedback83: v1.0.84 …»
 git reset --hard FETCH_HEAD
 git push --force origin main
-git tag v1.0.83
-git push origin v1.0.83
+git tag v1.0.84
+git push origin v1.0.84
 ```
 
 Проверка целостности склейки (опционально):
-`Get-FileHash scoresbox-2026-12-16-feedback83.git-bundle -Algorithm SHA256`
-должен дать `5cd9c9c11c0fe2d7...` (полный список сумм — в .sha256).
+`Get-FileHash scoresbox-2026-12-16-feedback84.git-bundle -Algorithm SHA256`
+должен дать `1ae5692949dc…` (полный список сумм — в .sha256).
 
 После push: CI (quality+integration) зелёный → тег v1.0.83
 запускает CD: сборка образа, миграции, health-check →
-`/api/health` покажет version 1.0.83.
+`/api/health` покажет version 1.0.84.
 
 ## 2. Скорость: сайт тяжёлый или интернет слабый? (замер)
 
@@ -110,10 +113,11 @@ Person/Team/Stadium/Breadcrumb) — уже стояли, не тронуты.
 Гейты = quality-джоб CI локально на этом коммите: `bun run lint`
 → 0 (точная команда CI), `bun run typecheck` → 0, `bun test
 tests/unit` → 183/0, `bun run build` → OK. DOM-снимок шапки
-(playwright): 375px — только wordmark, 1440px — вертикаль.
-Побайтовая проверка склейки 4 частей — PARTS_OK; клон из полного
-бандла — version 1.0.83, inc поверх v1.0.82 (b108187) — FETCH
-проходит.
+(playwright): 375px — wordmark 20px, 1440px — вертикаль 32px.
+Пиксельный разбор: строка «b[поле]x» равновысокая (разброс 2px),
+на мобиле «box» 48×20px (слова, знака нет). Побайтовая проверка
+склейки 4 частей — PARTS_OK; клон из полного бандла — version
+1.0.84, inc поверх v1.0.83 (c2f0638) — FETCH проходит.
 
 ## Скачать (важно: полный бандл разбит на 4 части)
 
@@ -124,22 +128,22 @@ file»), поэтому полный бандл разбит на **4 части
 
 ```bash
 # Linux / macOS
-cat scoresbox-2026-12-16-feedback83.git-bundle.part0{1,2,3,4} > scoresbox-2026-12-16-feedback83.git-bundle
+cat scoresbox-2026-12-16-feedback84.git-bundle.part0{1,2,3,4} > scoresbox-2026-12-16-feedback84.git-bundle
 # проверка целостности (необязательно)
-sha256sum -c scoresbox-2026-12-16-feedback83.git-bundle.sha256
+sha256sum -c scoresbox-2026-12-16-feedback84.git-bundle.sha256
 ```
 
 ```bat
 :: Windows (cmd)
-copy /b scoresbox-2026-12-16-feedback83.git-bundle.part01+scoresbox-2026-12-16-feedback83.git-bundle.part02+scoresbox-2026-12-16-feedback83.git-bundle.part03+scoresbox-2026-12-16-feedback83.git-bundle.part04 scoresbox-2026-12-16-feedback83.git-bundle
+copy /b scoresbox-2026-12-16-feedback84.git-bundle.part01+scoresbox-2026-12-16-feedback84.git-bundle.part02+scoresbox-2026-12-16-feedback84.git-bundle.part03+scoresbox-2026-12-16-feedback84.git-bundle.part04 scoresbox-2026-12-16-feedback84.git-bundle
 ```
 
 Склейка проверена: результат побайтово идентичен исходному бандлу
-(sha256 `5cd9c9c1…`), из него поднимается чистый клон (version
-1.0.83, tsc 0, lint 0).
+(PARTS_OK), из него поднимается чистый клон (version 1.0.84, tsc 0,
+lint 0).
 
-**Когда какой бандл:** прод на v1.0.82 → `feedback83-inc.git-bundle`
-(18 КБ, база b108187). Прод на любой более ранней версии →
+**Когда какой бандл:** прод на v1.0.83 → `feedback84-inc.git-bundle`
+(12 КБ, база c2f0638). Прод на любой более ранней версии →
 полный бандл из 4 частей (несёт всю историю, работает всегда).
 Ошибка «lacks prerequisite» = базовый коммит бандла отсутствует
 на проде — лечится полным бандлом.
@@ -149,20 +153,20 @@ copy /b scoresbox-2026-12-16-feedback83.git-bundle.part01+scoresbox-2026-12-16-f
 Полный бандл (клон «с нуля», после склейки частей):
 
 ```bash
-git clone scoresbox-2026-12-16-feedback83.git-bundle scoresbox && cd scoresbox
+git clone scoresbox-2026-12-16-feedback84.git-bundle scoresbox && cd scoresbox
 bun install && bunx prisma generate && bun test tests/unit   # 183 pass
 # .env: DATABASE_URL (Postgres 14+), SESSION_SECRET; затем
 bunx prisma migrate deploy && bun run build && bun run start
 ```
 
-Инкрементальный (прод на v1.0.82 — база b108187):
+Инкрементальный (прод на v1.0.83 — база c2f0638):
 
 ```bash
 cd scoresbox
-git fetch ../scoresbox-2026-12-16-feedback83-inc.git-bundle main
+git fetch ../scoresbox-2026-12-16-feedback84-inc.git-bundle main
 git reset --hard FETCH_HEAD
 git push --force origin main
-git tag v1.0.83 && git push origin v1.0.83
+git tag v1.0.84 && git push origin v1.0.84
 bun install && bunx prisma migrate deploy && bun run build && bun run start
 ```
 
