@@ -53,6 +53,7 @@ import {
   NAGRADION_REFEREE_ROLE_MAP,
   NAGRADION_STAFF_ROLE_MAP,
   NEW_PERSON_PICK,
+  NEW_PERSON_ROLELESS,
   personPickKey,
   type NagradionMergeCandidate,
   type NagradionMergeSuggestion,
@@ -61,6 +62,7 @@ import {
 } from "./types";
 import { splitFullName } from "./parse";
 import { caseVariants } from "@/lib/text";
+import { hasRefereeCorpsRole, normalizeRoles } from "@/lib/roles";
 
 type Tx = PrismaTypes.TransactionClient;
 
@@ -194,7 +196,8 @@ export async function findPersonCandidates(
 /** Карточки кандидатов для сравнения: команды по заявкам, роли, дата рождения, история */
 async function candidateBriefs(
   tx: PrismaTypes.TransactionClient,
-  persons: Person[]
+  persons: Person[],
+  protocol?: NagradionProtocol
 ): Promise<NagradionMergeCandidate[]> {
   const briefs: NagradionMergeCandidate[] = [];
   for (const p of persons.slice(0, 5)) {
@@ -211,9 +214,77 @@ async function candidateBriefs(
       birthDate: p.birthDate ? p.birthDate.toISOString().slice(0, 10) : null,
       events,
       lineups,
+      // v1.0.85 (feedback85 №1б): что ДАННЫЙ импорт сделает с профилем —
+      // панель показывает «В этом импорте» прямо в карточке
+      will: protocol ? personWillInProtocol(p, protocol, p.roles) : undefined,
     });
   }
   return briefs;
+}
+
+/**
+ * v1.0.85 (feedback85 №1б): план по персоне в ДАННОМ протоколе — все
+ * строки, где фигурирует её ФИО (состав/штаб/судьи/события), заявка,
+ * которая будет создана, и роль, которая будет дописана. Служит одной
+ * цели: админ видит, КТО существует, а кто будет создан с нуля, и где
+ * этот человек заявлен и в какой роли — до нажатия «Импортировать».
+ */
+function personWillInProtocol(
+  p: Person,
+  protocol: NagradionProtocol,
+  existingRoles: string[]
+): NonNullable<NagradionMergeCandidate["will"]> {
+  const key = personPickKey(`${p.lastName} ${p.firstName} ${p.middleName ?? ""}`.trim());
+  const appearances: string[] = [];
+  const eventNotes: string[] = [];
+  let registration: { team: string; role: string } | null = null;
+  let roleAdded: string | null = null;
+  const EVENT_LABELS: Record<string, string> = {
+    goal: "гол", penalty: "пенальти", autogoal: "автогол",
+    yellow: "жёлтая карточка", yellowred: "2-я ЖК → удаление", red: "красная карточка",
+    substitution: "замена",
+  };
+  for (const side of ["home", "away"] as const) {
+    const team = protocol.teams[side];
+    const sideLabel = side === "home" ? "хозяева" : "гости";
+    for (const pl of team.players) {
+      if (personPickKey(pl.name) !== key) continue;
+      appearances.push(
+        `состав (${sideLabel}, ${team.name}): игрок${pl.number ? ` №${pl.number}` : ""}${pl.bench === 0 ? ", старт" : ", запас"}${pl.captain ? ", капитан" : ""}${pl.goalkeeper ? ", вратарь" : ""}`
+      );
+      registration = { team: team.name, role: "PLAYER" };
+    }
+    for (const off of team.officials) {
+      if (personPickKey(off.fullName) !== key) continue;
+      const roleCode =
+        off.roleCode !== undefined
+          ? off.roleCode || null
+          : (NAGRADION_STAFF_ROLE_MAP[off.role.trim().toLowerCase()] ?? null);
+      appearances.push(`штаб (${sideLabel}, ${team.name}): ${off.role}${roleCode ? ` → в протокол как ${roleCode}` : " — не включён(а)"}`);
+      if (roleCode) registration = { team: team.name, role: roleCode };
+    }
+  }
+  for (const e of protocol.events) {
+    const label = EVENT_LABELS[e.icon] ?? e.icon;
+    if (e.author && personPickKey(e.author.name) === key) eventNotes.push(`${e.minute}′ ${label}`);
+    if (e.subIn && personPickKey(e.subIn.name) === key) eventNotes.push(`${e.minute}′ замена: вышел`);
+    if (e.subOut && personPickKey(e.subOut.name) === key) eventNotes.push(`${e.minute}′ замена: ушёл`);
+  }
+  for (const ref of protocol.referees) {
+    if (personPickKey(ref.fullName) !== key) continue;
+    const roleCode =
+      ref.roleCode !== undefined
+        ? ref.roleCode || null
+        : (NAGRADION_REFEREE_ROLE_MAP[ref.role.trim().toLowerCase()] ?? null);
+    appearances.push(`судейская бригада: ${ref.role}${roleCode ? ` (${roleCode})` : " — не включён(а)"}`);
+    if (roleCode === "REFEREE" && !hasRefereeCorpsRole(existingRoles)) roleAdded = "REFEREE";
+  }
+  return {
+    appearances,
+    eventNotes,
+    registration,
+    ...(roleAdded ? { roleAdded } : {}),
+  };
 }
 
 /**
@@ -244,7 +315,7 @@ export async function suggestNagradionMerges(protocol: NagradionProtocol): Promi
       // ищем по имени В ИСХОДНОМ написании (как apply); ключ — только для группировки
       const candidates = await findPersonCandidates(tx, name, { birthDate });
       if (candidates.length < 2) continue;
-      out.push({ who: name, candidates: await candidateBriefs(tx, candidates) });
+      out.push({ who: name, candidates: await candidateBriefs(tx, candidates, protocol) });
     }
     return out;
   });
@@ -519,21 +590,41 @@ async function runApply(
             return res;
           }
           const candidates = await findPersonCandidates(tx, fullName, { birthDate: extra?.birthDate });
-          // новый профиль (нет кандидата или выбор «создать нового»)
+          // v1.0.85 (feedback85 №3): явная роль из формы (игрок с должностью,
+          // судья, штаб) либо «без ролей» — молчаливого дефолта PLAYER больше
+          // нет: никого не упускаем, человек без роли тоже записывается
+          const pickedRole = protocol.personRoleCodes?.[personPickKey(fullName)];
+          const defaultRoles = (): string[] => {
+            if (pickedRole && pickedRole !== NEW_PERSON_ROLELESS && !hasRefereeCorpsRole([pickedRole])) {
+              return normalizeRoles([pickedRole, ...(kind === "player" ? ["PLAYER"] : [])]);
+            }
+            if (pickedRole && hasRefereeCorpsRole([pickedRole])) return [pickedRole];
+            if (pickedRole === NEW_PERSON_ROLELESS) return [];
+            return kind === "referee" ? ["REFEREE"] : kind === "staff" && extra?.roleCode ? [extra.roleCode] : ["PLAYER"];
+          };
           const createPerson = async (): Promise<Resolved> => {
             if (!o.createMissingPersons) return { skipped: `«${fullName}» нет в базе — создание отключено`, optedOut: true };
             try {
+              const roles = defaultRoles();
               const created = await tx.person.create({
                 data: {
                   lastName,
                   firstName,
                   middleName,
-                  roles: kind === "referee" ? ["REFEREE"] : kind === "staff" && extra?.roleCode ? [extra.roleCode] : ["PLAYER"],
-                  isReferee: kind === "referee",
+                  roles,
+                  isReferee: hasRefereeCorpsRole(roles),
                   ...(kind === "player" && extra?.goalkeeper ? { position: "GK" } : {}),
                 },
               });
-              r.actions.push({ kind: "person", name: fullName, status: "created", message: kind === "player" ? "игрок" : kind === "referee" ? "судья" : "штаб" });
+              r.actions.push({
+                kind: "person",
+                name: fullName,
+                status: "created",
+                message:
+                  kind === "player" ? `игрок${roles.length ? ` (${roles.join(", ")})` : " (без роли)"}` :
+                  kind === "referee" ? `судья (${roles.join(", ")})` :
+                  `штаб${roles.length ? ` (${roles.join(", ")})` : " (без роли)"}`,
+              });
               return { personId: created.id };
             } catch (e) {
               if (isP2002(e)) return { skipped: `«${fullName}»: ${p2002Message(e)}` };
@@ -544,7 +635,7 @@ async function runApply(
           if (candidates.length > 1) {
             // тёзки: отдаём кандидатов в отчёт (панель показывает сравнение
             // бок-о-бок); v1.0.65 — сначала выбор администратора из формы
-            const briefs = await candidateBriefs(tx, candidates);
+            const briefs = await candidateBriefs(tx, candidates, protocol);
             const pick = protocol.personPicks?.[personPickKey(fullName)];
             const rememberPick = (personId: string, created: boolean) => {
               if (!r.picked.some((x) => x.key === personPickKey(fullName))) {
@@ -573,8 +664,22 @@ async function runApply(
                 data: { roles: [...p.roles, "REFEREE"], isReferee: true },
               });
               r.actions.push({ kind: "person", name: fullName, status: "updated", message: "добавлена роль REFEREE" });
+            } else if (p.roles.length === 0 && pickedRole && pickedRole !== NEW_PERSON_ROLELESS) {
+              // v1.0.85 (feedback85 №3): существующий профиль БЕЗ ролей —
+              // дописываем роль из формы, чтобы «Кадушкин без роли»
+              // не оставался безымянной сущностью в базе
+              const addRoles = normalizeRoles([pickedRole, ...(kind === "player" && pickedRole !== "PLAYER" && !hasRefereeCorpsRole([pickedRole]) ? ["PLAYER"] : [])]);
+              if (addRoles.length > 0) {
+                await tx.person.update({
+                  where: { id: p.id },
+                  data: { roles: addRoles, isReferee: hasRefereeCorpsRole(addRoles) },
+                });
+                r.actions.push({ kind: "person", name: fullName, status: "updated", message: `профиль был без ролей — дописана роль ${addRoles.join(", ")}` });
+              } else {
+                r.actions.push({ kind: "person", name: fullName, status: "exists", message: "без ролей (роль не указана в форме)" });
+              }
             } else {
-              r.actions.push({ kind: "person", name: fullName, status: "exists" });
+              r.actions.push({ kind: "person", name: fullName, status: "exists", message: p.roles.length === 0 ? "в базе без ролей — роль можно дописать в форме (роль для строки)" : undefined });
             }
             res = { personId: p.id };
           } else {

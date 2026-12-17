@@ -10,6 +10,8 @@
 // между парсером, панелью импорта и адаптером БД (apply.ts).
 // ============================================================
 
+import { hasRefereeCorpsRole, SYSTEM_ROLE_CODES, isCustomRoleCode } from "@/lib/roles";
+
 /** Ссылка на человека в событиях/таймлайне Наградиона */
 export interface NagradionPersonRef {
   /** playerId в платформе (стабилен между матчами турнира) */
@@ -129,6 +131,15 @@ export interface NagradionProtocol {
    * обязателен: тёзки могут быть разными людьми.
    */
   personPicks?: Record<string, string>;
+  /**
+   * v1.0.85 (feedback85 №3): явная роль для СОЗДАВАЕМОЙ персоны или
+   * дописываемая существующему профилю без ролей. Ключ — тот же
+   * personPickKey; значение — код роли (PLAYER, COACH, REFEREE…) либо
+   * NEW_PERSON_ROLELESS («создать без ролей»). Раньше новые игроки
+   * молча получали PLAYER, а «человек без роли» не создавался вовсе —
+   * никого не упускаем: строка запишется и без роли.
+   */
+  personRoleCodes?: Record<string, string>;
 }
 
 /**
@@ -137,9 +148,53 @@ export interface NagradionProtocol {
  */
 export const NEW_PERSON_PICK = "__new__";
 
+/**
+ * v1.0.85 (feedback85 №3): значение personRoleCodes — «создать/оставить
+ * БЕЗ ролей». Никого не упускаем: человек без роли тоже записывается
+ * в состав/бригаду, роль можно дописать позже в карточке.
+ */
+export const NEW_PERSON_ROLELESS = "__roleless__";
+
 /** Ключ выбора профиля: ФИО без лишних пробелов, в нижнем регистре */
 export function personPickKey(fullName: string): string {
   return fullName.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/**
+ * v1.0.85 (feedback85 №1а — «Мингалеев»): группа роли кандидата для
+ * решения, можно ли сливать двух тёзок. Судейский корпус (officials)
+ * в федеративной практике — ОТДЕЛЬНЫЙ профиль от клубного (team) и
+ * врачебного (medicine): судья в одной лиге и представитель/игрок
+ * клуба в другой — это разные сущности. Сливать профили РАЗНЫХ групп
+ * нельзя; внутри группы (игрок+тренер, президент+администратор) — можно.
+ * Чистая (custom) роль без группы — «unknown»: сливать с кем угодно,
+ * кроме пары с официальным corps-кандидатом (защита от «судья×клуб»,
+ * у которых корпусная роль вычищена).
+ */
+export function roleGroupOf(roles: string[]): "officials" | "team" | "medicine" | "unknown" {
+  if (hasRefereeCorpsRole(roles)) return "officials";
+  if (roles.some((r) => r === "DOCTOR")) return "medicine";
+  // все оставшиеся системные роли — командные (PLAYER, COACH, …)
+  if (roles.some((r) => SYSTEM_ROLE_CODES.has(r))) return "team";
+  if (roles.some((r) => isCustomRoleCode(r))) return "unknown";
+  return "unknown";
+}
+
+/**
+ * v1.0.85 (feedback85 №1а): можно ли сливать двух кандидатов-тёзок.
+ * Обобщение кейса «Мингалеев» (судья × представитель клуба): любые
+ * ДВЕ РАЗНЫЕ группы ролей — несельяемая пара (merge спрятан в UI,
+ * apply ничего про это не знает — это чисто карточное решение админа).
+ * unknown (без ролей / кастомные) сливаем с кем угодно.
+ */
+export function mergeGroupsConflict(a: NagradionMergeCandidate, b: NagradionMergeCandidate): boolean {
+  const ga = roleGroupOf(a.roles);
+  const gb = roleGroupOf(b.roles);
+  if (ga === "unknown" || gb === "unknown") {
+    // защита «судья × клуб» остаётся и с unknown-кандидатом
+    return (ga === "officials" || gb === "officials") && ga !== gb;
+  }
+  return ga !== gb;
 }
 
 /** Коды → MatchEvent.type нашего движка (см. apply.ts / протокол) */
@@ -196,6 +251,9 @@ export const NAGRADION_REFEREE_ROLE_CODES = [
 /**
  * Кандидат на Merge профилей: тёзка, из-за которого строка протокола не
  * сопоставилась однозначно (2+ персоны с тем же ФИО в базе).
+ * v1.0.85 (feedback85 №1б): в карточке видно не только «кто есть в базе»,
+ * но и «что произойдёт с этим профилем в ДАННОМ импорте» (will) и где
+ * именно его ФИО встречается в протоколе (protocol appearances).
  */
 export interface NagradionMergeCandidate {
   id: string;
@@ -210,6 +268,24 @@ export interface NagradionMergeCandidate {
   events?: number;
   /** в скольких матчевых составах числится профиль */
   lineups?: number;
+  /**
+   * Что импорт СДЕЛАЕТ с этим профилем, если его выберут (или не выберут).
+   * Заполняется в apply/suggest по строкам протокола с этим ФИО.
+   * Пример: «запишется в состав хозяев №10 (старт) + 2 события (гол, ЖК),
+   * будет создана заявка за “Спартак” (PLAYER)». null — в этом протоколе
+   * ФИО не встречается (кандидат из базы найден по ФИО строки, которая
+   * была переименована).
+   */
+  will?: {
+    /** строки протокола с этим ФИО: «состав: Спартак (игрок №10, старт)», «штаб: Спартак — Тренер», «судейская бригада — Главный судья» */
+    appearances: string[];
+    /** события, которые запишутся на профиль (голы/карточки/замены) */
+    eventNotes: string[];
+    /** будет ли создана заявка за команду (какая роль) */
+    registration?: { team: string; role: string } | null;
+    /** роль, которая будет ДОБАВЛЕНА профилю (судья без REFEREE и т.п.) */
+    roleAdded?: string | null;
+  } | null;
 }
 
 /** Группа тёзок для сравнения в результатах импорта (v1.0.64) */

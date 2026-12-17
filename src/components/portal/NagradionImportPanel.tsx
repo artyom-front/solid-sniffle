@@ -39,13 +39,14 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { Globe, Loader2, Play, ClipboardCheck, AlertTriangle, CheckCircle2, RotateCcw, GitMerge, X, Plus, UserRound, UserCheck } from "lucide-react";
+import { Globe, Loader2, Play, ClipboardCheck, AlertTriangle, CheckCircle2, RotateCcw, GitMerge, X, Plus, UserRound, UserCheck, ShieldCheck } from "lucide-react";
 import { apiPost, useFetch } from "./hooks";
 import type { OverviewDTO } from "./types";
 import type { NagradionProtocol, NagradionMergeSuggestion, NagradionMergeCandidate } from "@/lib/nagradion/types";
-import { NAGRADION_EVENT_ICON_MAP, NAGRADION_STAFF_ROLE_MAP, NAGRADION_REFEREE_ROLE_MAP, NEW_PERSON_PICK, personPickKey } from "@/lib/nagradion/types";
+import { NAGRADION_EVENT_ICON_MAP, NAGRADION_STAFF_ROLE_MAP, NAGRADION_REFEREE_ROLE_MAP, NEW_PERSON_PICK, NEW_PERSON_ROLELESS, personPickKey, mergeGroupsConflict } from "@/lib/nagradion/types";
 import { STAFF_ROLE_OPTIONS } from "@/lib/registration-roles";
 import { hasRefereeCorpsRole } from "@/lib/roles";
+import { SYSTEM_ROLES } from "@/lib/roles";
 import { ROLE_LABELS, REGISTRATION_ROLE_LABELS } from "@/lib/labels";
 
 interface ImportAction {
@@ -149,13 +150,26 @@ function candidateLabel(c: NagradionMergeCandidate): string {
  *  COACH → «Главный тренер») — обе карты ролей: профильная и заявочная */
 const roleLabel = (code: string) => ROLE_LABELS[code] ?? REGISTRATION_ROLE_LABELS[code] ?? code;
 
-/** Конфликт ролей между кандидатами-тёзками (v1.0.67, кейс «Мингалеев»):
- *  один профиль — судейский корпус, другой — клубный (игрок/штаб/президент).
- *  В федерации это, как правило, РАЗНЫЕ профили одного ФИО (судья в одной
- *  лиге, представитель — в другой): сливать их нельзя. */
+/**
+ * Конфликт ролей между кандидатами-тёзками (v1.0.67 → обобщено v1.0.85,
+ * feedback85 №1а — «Мингалеев»): у пары профилей РАЗНЫЕ группы ролей —
+ * судейский корпус (officials) против клубной/врачебной (team/medicine).
+ * В федерации это, как правило, РАЗНЫЕ профили одного ФИО (судья в одной
+ * лиге, представитель/игрок/врач — в другой): сливать их нельзя.
+ * Обобщение: конфликт = любые ДВЕ разные группы, а не только судья×клуб —
+ * врач против игрока лечится так же (медицина — нейтральная сторона,
+ * не клубный сотрудник). Профили без ролей (unknown) сливаемы.
+ */
 function rolesConflict(a: NagradionMergeCandidate, b: NagradionMergeCandidate): boolean {
-  const corps = (c: NagradionMergeCandidate) => hasRefereeCorpsRole(c.roles);
-  return corps(a) !== corps(b);
+  return mergeGroupsConflict(a, b);
+}
+
+/** Группа ролей кандидата — подпись в карточке («судейский корпус») */
+function groupLabelOf(c: NagradionMergeCandidate): string | null {
+  if (hasRefereeCorpsRole(c.roles)) return "судейский корпус";
+  if (c.roles.includes("DOCTOR")) return "медицина";
+  if (c.roles.length > 0 && c.roles.every((r) => !r.startsWith("c:"))) return "клубный профиль";
+  return null;
 }
 
 /** Группы тёзок из загрузки + неразрешённые из отчёта записи (по нормализованному ФИО) */
@@ -373,6 +387,16 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
       else delete p.personPicks[personPickKey(fullName)];
     });
 
+  // v1.0.85 (feedback85 №3): явная роль для ФИО — создаваемому профилю
+  // или дописываемая существующему «без ролей» (никого не упускаем)
+  const roleOf = (fullName: string) => protocol?.personRoleCodes?.[personPickKey(fullName)] ?? "";
+  const setRoleOf = (fullName: string, value: string) =>
+    patch((p) => {
+      p.personRoleCodes ??= {};
+      if (value) p.personRoleCodes[personPickKey(fullName)] = value;
+      else delete p.personRoleCodes[personPickKey(fullName)];
+    });
+
   /** Выпадающий список «чей это профиль» для строки с тёзками; null — ФИО уникально */
   const pickSelect = (fullName: string) => {
     const group = groupFor(fullName);
@@ -522,6 +546,17 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
             <b>Проверьте данные до записи.</b> Шапка матча (счёт, дата, стадион) — перед глазами;
             составы, события и судьи свёрнуты ниже — раскройте раздел «поправить ▾», только если нужно
             что-то изменить. Всё, что в форме, уедет в базу как есть.
+            <span className="mt-1.5 flex items-start gap-1.5 block rounded border border-emerald-200 bg-white/70 px-1.5 py-1">
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+              <span>
+                <b>Защита от повторного импорта есть.</b> Импорт идемпотентен: тот же матч
+                (те же команды + тур/дата) не создаёт дубль — протокол <b>перезаписывается</b>
+                (события, составы, бригада), заявки не дублируются, карточки игроков
+                пересчитываются. Случайно нажали «Импортировать» дважды — ничего не сломается:
+                второй прогон обновит те же записи. Завершённый матч перед перезаписью
+                возвращается в работу (кнопка появится в отчёте).
+              </span>
+            </span>
             {suggestions.length > 0 && (
               <span className="mt-1 block font-semibold text-violet-800">
                 <UserCheck className="mr-1 inline h-3.5 w-3.5" />
@@ -552,6 +587,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                 const err = mergeErrors[key];
                 const two = s.candidates.length === 2;
                 const conflict = two && rolesConflict(s.candidates[0], s.candidates[1]);
+                const rolePick = roleOf(s.who);
                 return (
                   <div key={key} className="rounded-md border border-violet-200 bg-white p-2">
                     <p className="text-xs font-semibold text-zinc-700">
@@ -565,21 +601,52 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                     <div className="mt-1 grid gap-2 sm:grid-cols-2">
                       {s.candidates.map((c) => (
                         <div key={c.id} className={`rounded border p-2 text-[11px] ${cur === c.id ? "border-violet-400 bg-violet-50/70" : "border-zinc-100 bg-zinc-50/60"}`}>
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Профиль в базе</p>
-                          <p className="font-semibold text-zinc-700">{c.name}</p>
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Профиль в базе — уже существует</p>
+                          <p className="flex flex-wrap items-baseline gap-1.5 font-semibold text-zinc-700">
+                            {c.name}
+                            {groupLabelOf(c) && (
+                              <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${groupLabelOf(c) === "судейский корпус" ? "bg-sky-100 text-sky-700" : groupLabelOf(c) === "медицина" ? "bg-teal-100 text-teal-700" : "bg-zinc-100 text-zinc-600"}`}>
+                                {groupLabelOf(c)}
+                              </span>
+                            )}
+                          </p>
                           <p className="flex flex-wrap gap-1 pt-0.5">
                             {c.roles.length > 0 ? (
                               c.roles.map((r) => (
                                 <span key={r} className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600">{roleLabel(r)}</span>
                               ))
                             ) : (
-                              <span className="text-zinc-400">без ролей</span>
+                              <span className="text-zinc-400">без ролей — роль можно дописать ниже</span>
                             )}
                           </p>
+                          {/* v1.0.85 (feedback85 №1б): что ДАННЫЙ импорт сделает
+                              с профилем — видно в карточке ДО выбора */}
+                          {c.will && (c.will.appearances.length > 0 || c.will.eventNotes.length > 0) && (
+                            <div className="mt-1 rounded border border-emerald-100 bg-emerald-50/60 px-1.5 py-1">
+                              <p className="text-[10px] font-semibold text-emerald-700">В этом импорте (если выбрать этот профиль):</p>
+                              <ul className="mt-0.5 space-y-0.5 text-zinc-600">
+                                {c.will.appearances.map((a, i) => (
+                                  <li key={i}>— {a}</li>
+                                ))}
+                                {c.will.eventNotes.length > 0 && (
+                                  <li>— события: {c.will.eventNotes.join("; ")}</li>
+                                )}
+                                {c.will.registration && (
+                                  <li>— будет создана заявка: {c.will.registration.team} ({roleLabel(c.will.registration.role)})</li>
+                                )}
+                                {c.will.roleAdded && (
+                                  <li className="font-semibold text-amber-700">— профилю будет дописана роль: {roleLabel(c.will.roleAdded)}</li>
+                                )}
+                              </ul>
+                            </div>
+                          )}
+                          {c.will && c.will.appearances.length === 0 && c.will.eventNotes.length === 0 && (
+                            <p className="mt-1 text-[10px] text-zinc-400">в этом протоколе не заявлен (роль не добавится)</p>
+                          )}
                           {/* v1.0.67: подробности разворачиваются — видно, КТО это,
                               прежде чем выбирать или сливать (feedback67) */}
                           <details className="mt-1">
-                            <summary className="cursor-pointer select-none text-[10px] font-semibold text-violet-700 hover:text-violet-800">подробности ▾</summary>
+                            <summary className="cursor-pointer select-none text-[10px] font-semibold text-violet-700 hover:text-violet-800">подробности базы ▾</summary>
                             <ul className="mt-1 space-y-0.5 text-zinc-500">
                               <li>Дата рождения: {c.birthDate ?? "не указана"}</li>
                               <li>Команды по заявкам: {c.teams.length > 0 ? c.teams.join(", ") : "нет заявок"}</li>
@@ -619,13 +686,31 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                       <p className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] leading-relaxed text-amber-800">
                         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                         <span>
-                          Один профиль — <b>судья</b>, другой — <b>клубный</b> (штаб/игрок). Обычно это РАЗНЫЕ профили одного ФИО:
-                          человек судит в одной лиге, а в вашей — представитель или игрок клуба. Слияние спрятано — объединять их
-                          нельзя (судья не может быть представителем клуба в одном чемпионате). Выберите подходящий профиль
+                          Это <b>разные сущности, конфликта нет</b>: один профиль — {groupLabelOf(s.candidates[0]) ?? "без группы"}, другой —{" "}
+                          {groupLabelOf(s.candidates[1]) ?? "без группы"}. Так и должно быть: человек заявлен за команду в одном
+                          турнире и судит/обслуживает другой — это два отдельных профиля одного ФИО, <b>сливать их нельзя</b>
+                          (судья не может быть представителем клуба). Для каждой роли выберите свой профиль кнопкой «Это он» —
                           или создайте новый.
                         </span>
                       </p>
                     )}
+                    {/* v1.0.85 (feedback85 №3): явная роль для ФИО — создаваемому
+                        профилю или дописываемая существующему «без ролей» */}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-semibold text-zinc-500">Роль для «{s.who}»:</span>
+                      <select
+                        className="h-6 rounded-md border border-zinc-200 bg-white px-1 text-[10px]"
+                        value={rolePick}
+                        title="Роль, которая будет присвоена создаваемому профилю — или дописана существующему профилю без ролей. Пусто — игрок/судья/штаб определяется строкой протокола (игрок → PLAYER), «без ролей» — записать человека без роли."
+                        onChange={(e) => setRoleOf(s.who, e.target.value)}
+                      >
+                        <option value="">по строке протокола</option>
+                        <option value={NEW_PERSON_ROLELESS}>без ролей (просто человек)</option>
+                        {SYSTEM_ROLES.map((r) => (
+                          <option key={r.code} value={r.code}>{r.name}</option>
+                        ))}
+                      </select>
+                    </div>
                     <Button
                       size="sm" variant={cur === NEW_PERSON_PICK ? "default" : "outline"}
                       className={`mt-1.5 h-6 text-[10px] ${cur === NEW_PERSON_PICK ? "bg-violet-600 hover:bg-violet-700" : "text-violet-700"}`}

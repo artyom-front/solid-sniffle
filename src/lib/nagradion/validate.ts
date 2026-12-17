@@ -12,10 +12,12 @@
 // ============================================================
 
 import { isStaffRole } from "@/lib/registration-roles";
+import { SYSTEM_ROLE_CODES } from "@/lib/roles";
 import {
   NAGRADION_EVENT_ICON_MAP,
   NAGRADION_REFEREE_ROLE_CODES,
   NEW_PERSON_PICK,
+  NEW_PERSON_ROLELESS,
   personPickKey,
   type NagradionMatchEvent,
   type NagradionPlayer,
@@ -206,6 +208,28 @@ function personPicks(raw: unknown, knownKeys: Set<string>): Record<string, strin
 }
 
 /**
+ * v1.0.85 (feedback85 №3): явная роль для создаваемой персоны /
+ * дописываемая профилю без ролей. Значение — код роли из каталога
+ * либо NEW_PERSON_ROLELESS («создать/оставить без ролей»). Кривой
+ * код — ошибка: клиенту не доверяем.
+ */
+function personRoleCodes(raw: unknown, knownKeys: Set<string>): Record<string, string> {
+  if (raw == null) return {};
+  if (!isDictRaw(raw)) bad("роли для персон: ожидается объект");
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw).slice(0, LIMITS.picks)) {
+    const key = personPickKey(k);
+    if (!knownKeys.has(key)) continue;
+    if (typeof v !== "string") bad(`роль для «${k}»: ожидалась строка`);
+    const val = v.trim();
+    if (val === NEW_PERSON_ROLELESS) out[key] = val;
+    else if (SYSTEM_ROLE_CODES.has(val)) out[key] = val;
+    else bad(`роль для «${k}»: неизвестный код «${val}»`);
+  }
+  return out;
+}
+
+/**
  * Перепроверить и пересобрать протокол, присланный клиентом (после
  * редактирования в превью). Бросает NagradionValidationError с понятным
  * текстом; на выходе — безопасный NagradionProtocol.
@@ -260,6 +284,7 @@ export function validateNagradionProtocol(input: unknown, url: string): Nagradio
   }
   for (const r of referees) addName(r.fullName);
   const picks = personPicks(d.personPicks, names);
+  const roleCodes = personRoleCodes(d.personRoleCodes, names);
 
   return {
     matchId: int(d.matchId, "id матча", 0, 100_000_000) ?? 0,
@@ -283,5 +308,6 @@ export function validateNagradionProtocol(input: unknown, url: string): Nagradio
     referees,
     warnings,
     ...(Object.keys(picks).length > 0 ? { personPicks: picks } : {}),
+    ...(Object.keys(roleCodes).length > 0 ? { personRoleCodes: roleCodes } : {}),
   };
 }

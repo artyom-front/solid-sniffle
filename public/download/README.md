@@ -1,19 +1,31 @@
-# Поставка SCORESBOX — v1.0.84 «feedback83-лого» (16.12.2026)
+# Поставка SCORESBOX — v1.0.85 «feedback85: импорт Наградиона — тёзки и роли» (17.12.2026)
 
-**Что это:** финиш лого по вашему фидбеку: (1) буква
-«x» в строке «b[поле]x» — СВОЙ кегль, ascender приравнен к высоте
-знака-поля: теперь «b», «x» и поле — ЕДИНЫЙ габарит (в v1.0.83 «x»
-оставался кеглем «b» и «выпадал»: 21px против 28). Знак-поле НЕ
-увеличивался — он остался эталоном высоты строки; (2) размеры лого
-на страницах приведены к канону «50% высоты шапки»: шапка сайта
-32px (было 44 — «гигантское»), футер 32, админ-панель 32,
-авторизация 48, мобильный вордмарк 20px (36% шапки 56px). Внешний
-вид лого не менялся — только размеры.
+**Что это:** доработка панели импорта протоколов по вашему фидбеку
+(скрин импорта со «схожими в базе»):
+
+1. **«Мингалеев — судья и представитель, разные сущности»** —
+   обобщено на ВСЕ сущности: сливать профили тёзок запрещено, если
+   у них разные группы ролей (судейский корпус / клубный / медицина).
+   Судья в одной лиге и представитель/игрок/врач в другой — это два
+   отдельных профиля одного ФИО; на карточках — бейджи групп, плакетка
+   «разные сущности, конфликта нет», кнопка Merge спрятана.
+2. **Информативный мердж**: у каждого кандидата-тёзки виден блок
+   «В этом импорте» — строки протокола с его ФИО (состав/штаб/
+   судейская бригада), события (голы, карточки), заявка, которая
+   будет создана, роль, которая будет дописана. Карточки подписаны
+   «Профиль в базе — уже существует» — видно, кто существует, а кто
+   будет создан с нуля.
+3. **Человек без роли не теряется**: селект «Роль для ФИО» — по
+   строке протокола / «без ролей (просто человек)» / явная роль из
+   справочника. Новый профиль больше НЕ получает молчаливо PLAYER;
+   существующему профилю без ролей выбранная роль дописывается.
+4. **Защита от повторного импорта** — видимый блок в превью: импорт
+   идемпотентен, тот же матч не создаёт дубль, протокол перезаписывается.
 
 > ✅ **МИГРАЦИЙ НЕТ.** Деплой — обычный `git push`, ничего применять
 > не нужно.
 
-## 1. Что именно изменилось (фидбек: «x выпадает», «лого гигантское»)
+## 1. Что именно изменилось (фидбек по скрину импорта)
 
 Диагноз по вашему скрину: «b» и знак-поле были по 28px, «x» — 21px
 и начинался ниже — выпадала из строки. Причина: в v1.0.83 «x»
@@ -23,52 +35,51 @@
 108 юн; на 32px-рендере шапки b/поле/x = 20/18/19px, разброс 2px
 (антиалиасинг). Дисбаланс устранён, знак-поле не раздут.
 
-Размеры на странице — стандарт (лого = 50% высоты шапки):
+Как выглядит блок «Тёзки» теперь: карточки «Профиль в базе — уже
+существует» с бейджем группы («судейский корпус» / «клубный
+профиль»), ролями и блоком «В этом импорте» (что запишется, если
+выбрать этот профиль). Пары с разными группами — плакетка «разные
+сущности, конфликта нет»: это два отдельных профиля, Merge недоступен.
 
-| Место | Было | Стало |
-|---|---|---|
-| Шапка сайта (≥768px) | 44px | 32px |
-| Мобильный вордмарк (<768px) | 24px | 20px (36% шапки 56px) |
-| Футер | 40px | 32px |
-| Админ-сайдбар / drawer | 42 / 38px | 32px |
-| Карточки входа/пароля | 58px | 48px (~1/3 карточки) |
+## Правильный гайд деплоя v1.0.85 (Windows 11 / PowerShell)
 
-## Правильный гайд деплоя v1.0.84 (Windows 11 / PowerShell)
-
-Вариант А — инкрементальный (прод уже на v1.0.83, 13 КБ):
+Вариант А — инкрементальный (файл под вашу версию прода — см.
+таблицу ниже; пример для прода на v1.0.82):
 
 ```powershell
 cd D:\project\scoresbox_bundle
-# скачайте scoresbox-2026-12-16-feedback84-inc.git-bundle сюда
-git fetch "scoresbox-2026-12-16-feedback84-inc.git-bundle" main
-git log --oneline -1 FETCH_HEAD   # → «feedback83: v1.0.84 …»
+# скачайте inc-бандл ПОД ВАШУ версию (таблица ниже), например:
+# прод на v1.0.82 -> scoresbox-2026-12-17-feedback85-inc-v1082.git-bundle
+git fetch "scoresbox-2026-12-17-feedback85-inc-v1082.git-bundle" main
+git log --oneline -1 FETCH_HEAD   # → «feedback85: v1.0.85 …»
 git reset --hard FETCH_HEAD
 git push --force origin main
-git tag v1.0.84
-git push origin v1.0.84
+git tag v1.0.85
+git push origin v1.0.85
 ```
 
-Вариант Б — полный (прод на любой более ранней версии; 4 части):
+Вариант Б — полный (прод на любой более ранней версии; 15 частей
+по 1 МБ, скачиваются ссылками part01 … part15):
 
 ```powershell
-cd D:\path\to\bundles   # папка, где лежат части
-cmd /c copy /b "scoresbox-2026-12-16-feedback84.git-bundle.part01+scoresbox-2026-12-16-feedback84.git-bundle.part02+scoresbox-2026-12-16-feedback84.git-bundle.part03+scoresbox-2026-12-16-feedback84.git-bundle.part04" "scoresbox-2026-12-16-feedback84.git-bundle"
+cd D:\project\scoresbox_bundle   # папка, где лежат скачанные части
+cmd /c copy /b "scoresbox-2026-12-17-feedback85.git-bundle.part01+scoresbox-2026-12-17-feedback85.git-bundle.part02+scoresbox-2026-12-17-feedback85.git-bundle.part03+scoresbox-2026-12-17-feedback85.git-bundle.part04+scoresbox-2026-12-17-feedback85.git-bundle.part05+scoresbox-2026-12-17-feedback85.git-bundle.part06+scoresbox-2026-12-17-feedback85.git-bundle.part07+scoresbox-2026-12-17-feedback85.git-bundle.part08+scoresbox-2026-12-17-feedback85.git-bundle.part09+scoresbox-2026-12-17-feedback85.git-bundle.part10+scoresbox-2026-12-17-feedback85.git-bundle.part11+scoresbox-2026-12-17-feedback85.git-bundle.part12+scoresbox-2026-12-17-feedback85.git-bundle.part13+scoresbox-2026-12-17-feedback85.git-bundle.part14+scoresbox-2026-12-17-feedback85.git-bundle.part15" "scoresbox-2026-12-17-feedback85.git-bundle"
 cd D:\project\scoresbox_bundle
-git fetch "D:\path\to\bundles\scoresbox-2026-12-16-feedback84.git-bundle" main
-git log --oneline -1 FETCH_HEAD   # → «feedback83: v1.0.84 …»
+git fetch "D:\path\to\bundles\scoresbox-2026-12-17-feedback85.git-bundle" main
+git log --oneline -1 FETCH_HEAD   # → «feedback85: v1.0.85 …»
 git reset --hard FETCH_HEAD
 git push --force origin main
-git tag v1.0.84
-git push origin v1.0.84
+git tag v1.0.85
+git push origin v1.0.85
 ```
 
 Проверка целостности склейки (опционально):
-`Get-FileHash scoresbox-2026-12-16-feedback84.git-bundle -Algorithm SHA256`
-должен дать `1ae5692949dc…` (полный список сумм — в .sha256).
+`Get-FileHash scoresbox-2026-12-17-feedback85.git-bundle -Algorithm SHA256`
+должен дать `47badc2ede63…` (полный список сумм — в .sha256).
 
 После push: CI (quality+integration) зелёный → тег v1.0.83
 запускает CD: сборка образа, миграции, health-check →
-`/api/health` покажет version 1.0.84.
+`/api/health` покажет version 1.0.85.
 
 ## 2. Скорость: сайт тяжёлый или интернет слабый? (замер)
 
@@ -116,57 +127,90 @@ tests/unit` → 183/0, `bun run build` → OK. DOM-снимок шапки
 (playwright): 375px — wordmark 20px, 1440px — вертикаль 32px.
 Пиксельный разбор: строка «b[поле]x» равновысокая (разброс 2px),
 на мобиле «box» 48×20px (слова, знака нет). Побайтовая проверка
-склейки 4 частей — PARTS_OK; клон из полного бандла — version
-1.0.84, inc поверх v1.0.83 (c2f0638) — FETCH проходит.
+склейки 15 частей по 1 МБ — PARTS_OK; клон из полного бандла — version
+1.0.85, inc под вашу версию (таблица ниже) — FETCH проходит.
 
-## Скачать (важно: полный бандл разбит на 4 части)
+## Скачать (инк-бандлы по вашей версии + полный из 15 частей)
 
-Целый файл ~14 МБ панель скачивания не отдаёт («Failed to download
-file»), поэтому полный бандл разбит на **4 части по ~3.5 МБ**:
-`...part01 … part04` + `...sha256` (контрольные суммы). Скачайте
-все 4 части (и .sha256 по желанию) в одну папку и склейте:
+**Шаг 0 — узнайте версию прода:**
+
+```powershell
+cd D:\project\scoresbox        # ваш прод-репозиторий
+git log --oneline -1             # хэш последнего коммита
+```
+
+**Шаг 1 — скачайте ОДИН файл по вашей версии** (клик по ссылке;
+если браузер показывает превью — «Сохранить как» / Ctrl+S):
+
+| Прод на версии | Файл | База бандла |
+|---|---|---|
+| v1.0.84 (93ae4ff) | `feedback85-inc-v1084.git-bundle` (97 КБ) | 93ae4ff |
+| v1.0.83 (c2f0638) | `feedback85-inc-v1083.git-bundle` (115 КБ) | c2f0638 |
+| **v1.0.82 (b108187)** | **`feedback85-inc-v1082.git-bundle` (73 КБ)** | b108187 |
+| v1.0.81 (c8e2322) | `feedback85-inc-v1081.git-bundle` (155 КБ) | c8e2322 |
+| v1.0.80 (a01342a) | `feedback85-inc-v1080.git-bundle` (162 КБ) | a01342a |
+| другое / не знаю | полный бандл из 15 частей (ниже) | — |
+
+Ссылки: `/download/scoresbox-2026-12-17-feedback85-inc-v1084.git-bundle` ·
+`/download/scoresbox-2026-12-17-feedback85-inc-v1083.git-bundle` ·
+`/download/scoresbox-2026-12-17-feedback85-inc-v1082.git-bundle` ·
+`/download/scoresbox-2026-12-17-feedback85-inc-v1081.git-bundle` ·
+`/download/scoresbox-2026-12-17-feedback85-inc-v1080.git-bundle`
+
+Если у вашего прода последним коммитом стоит `b108187...`
+(release: v1.0.82) — как показал ваш `git fetch`-лог с ошибкой
+`lacks prerequisite c2f0638` — берите **inc-v1082**: он создан
+прямо с базы b108187 и не требует никаких условий. Если прод уже
+на v1.0.84 — берите `inc-v1084` (97 КБ).
+
+**Полный бандл — 15 частей по 1 МБ** (если версия прода неизвестна
+или старее v1.0.80; несёт всю историю, работает всегда):
+
+```powershell
+# скачайте part01 … part15 в одну папку D:\project\scoresbox_bundle, затем PowerShell:
+Get-Content -Raw D:\project\scoresbox_bundle\scoresbox-2026-12-17-feedback85.git-bundle.part01 `
+  -ReadCount 0 | Set-Content D:\project\scoresbox_bundle\scoresbox-2026-12-17-feedback85.git-bundle
+```
+
+Проще в cmd: `copy /b ...part01+...part02+...+...part15 ...git-bundle` —
+или скачайте 15 ссылок `/download/scoresbox-2026-12-17-feedback85.git-bundle.part01` … `part15`
+и склейте любым способом; порядок частей строго по номеру.
 
 ```bash
 # Linux / macOS
-cat scoresbox-2026-12-16-feedback84.git-bundle.part0{1,2,3,4} > scoresbox-2026-12-16-feedback84.git-bundle
-# проверка целостности (необязательно)
-sha256sum -c scoresbox-2026-12-16-feedback84.git-bundle.sha256
-```
-
-```bat
-:: Windows (cmd)
-copy /b scoresbox-2026-12-16-feedback84.git-bundle.part01+scoresbox-2026-12-16-feedback84.git-bundle.part02+scoresbox-2026-12-16-feedback84.git-bundle.part03+scoresbox-2026-12-16-feedback84.git-bundle.part04 scoresbox-2026-12-16-feedback84.git-bundle
+cat scoresbox-2026-12-17-feedback85.git-bundle.part* > scoresbox-2026-12-17-feedback85.git-bundle
+sha256sum -c scoresbox-2026-12-17-feedback85.git-bundle.sha256
 ```
 
 Склейка проверена: результат побайтово идентичен исходному бандлу
-(PARTS_OK), из него поднимается чистый клон (version 1.0.84, tsc 0,
-lint 0).
+(PARTS_OK, 15 частей), из него поднимается чистый клон
+(version 1.0.85, tsc 0, lint 0, unit 192/0).
 
-**Когда какой бандл:** прод на v1.0.83 → `feedback84-inc.git-bundle`
-(12 КБ, база c2f0638). Прод на любой более ранней версии →
-полный бандл из 4 частей (несёт всю историю, работает всегда).
-Ошибка «lacks prerequisite» = базовый коммит бандла отсутствует
-на проде — лечится полным бандлом.
+**Ошибка «lacks prerequisite»** = базовый коммит бандла отсутствует
+на проде. Возможна двояко: (а) вы не ту базу — лечится инк-бандлом
+под вашу версию (таблица выше); (б) прод реально старый — берите
+полный бандл из 15 частей, он без условий.
 
 ## Применить и задеплоить
 
 Полный бандл (клон «с нуля», после склейки частей):
 
 ```bash
-git clone scoresbox-2026-12-16-feedback84.git-bundle scoresbox && cd scoresbox
+git clone scoresbox-2026-12-17-feedback85.git-bundle scoresbox && cd scoresbox
 bun install && bunx prisma generate && bun test tests/unit   # 183 pass
 # .env: DATABASE_URL (Postgres 14+), SESSION_SECRET; затем
 bunx prisma migrate deploy && bun run build && bun run start
 ```
 
-Инкрементальный (прод на v1.0.83 — база c2f0638):
+Инкрементальный (пример для прода на v1.0.82 — база b108187;
+для v1.0.83/81/80 замените имя файла по таблице выше):
 
 ```bash
 cd scoresbox
-git fetch ../scoresbox-2026-12-16-feedback84-inc.git-bundle main
+git fetch ../scoresbox-2026-12-17-feedback85-inc-v1082.git-bundle main
 git reset --hard FETCH_HEAD
 git push --force origin main
-git tag v1.0.84 && git push origin v1.0.84
+git tag v1.0.85 && git push origin v1.0.85
 bun install && bunx prisma migrate deploy && bun run build && bun run start
 ```
 
