@@ -352,49 +352,74 @@ export function ClubsTeamsPanel({ bump, onReload, version = 0, onOpenTeam, userR
               onDone={() => { bump(); onReload(); }}
             />
           )}
+          {/* v1.0.86 (feedback86 №1): команды сгруппированы по КЛУБАМ —
+              блок «клуб → его команды» вместо портянки; самостоятельные
+              команды — блок «без клуба». Внутри клуба строка команды
+              не повторяет бейдж клуба. */}
+          {teams.length === 0 && <p className="px-4 py-8 text-center text-sm text-zinc-400">Команд нет — создайте первую или импортируйте списком (раздел «Импорт»)</p>}
           <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-            {teams.length === 0 && <p className="px-4 py-8 text-center text-sm text-zinc-400">Команд нет — создайте первую или импортируйте списком (раздел «Импорт»)</p>}
-            {teams.map((t) => (
-              <div key={t.id} className={cn("group flex flex-wrap items-center gap-2 border-b border-zinc-50 px-4 py-2.5 last:border-b-0 hover:bg-zinc-50/60", selected.has(t.id) && "bg-emerald-50/50")}>
-                {canDelete && (
-                  <RowCheckbox
-                    checked={selected.has(t.id)}
-                    onChange={() => {
-                      const next = new Set(selected);
-                      if (next.has(t.id)) next.delete(t.id);
-                      else next.add(t.id);
-                      setSelected(next);
-                    }}
-                  />
-                )}
-                {t.logoUrl ? (
-                  
-                  <img src={t.logoUrl} alt="" className="h-8 w-8 rounded-lg border border-zinc-200 object-cover" />
-                ) : null}
-                <button
-                  onClick={() => onOpenTeam?.(t.id)}
-                  className="rounded font-semibold text-zinc-800 hover:bg-emerald-50 hover:text-emerald-700"
-                  title="Открыть карточку команды: состав, фото, матчи"
-                >
-                  {t.name}
-                </button>
-                {t.club ? <Badge variant="outline" className="text-zinc-500">{t.club.name}</Badge> : <Badge variant="outline" className="border-zinc-200 text-zinc-300">без клуба</Badge>}
-                {t.city && <span className="text-xs text-zinc-400">{t.city}</span>}
-                <span className="ml-auto text-xs text-zinc-400">{t.matchesCount} матчей · {t.registrationsCount} заявок</span>
-                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-zinc-500 hover:text-emerald-700" onClick={() => setTeamForm({ id: t.id, name: t.name, clubId: t.club?.id ?? "", city: t.city ?? "", logoUrl: t.logoUrl ?? "" })}>
-                  <Pencil className="mr-1 h-3.5 w-3.5" /> Изменить
-                </Button>
-                {canDelete ? (
-                  <SmartDelete
-                    endpoint={`/api/admin/teams/${t.id}`}
-                    entityLabel={`Команда «${t.name}»`}
-                    title={`Удаление команды «${t.name}»`}
-                    onDone={() => { bump(); onReload(); }}
-                    onOpenDetail={onOpenTeam ? () => onOpenTeam(t.id) : undefined}
-                  />
-                ) : null}
+          {(() => {
+            const groups = new Map<string, { label: string; clubId: string | null; teams: AdminTeam[] }>();
+            for (const t of teams) {
+              const key = t.club?.id ?? "_none";
+              if (!groups.has(key)) groups.set(key, { label: t.club?.name ?? "Без клуба (самостоятельные команды)", clubId: t.club?.id ?? null, teams: [] });
+              groups.get(key)!.teams.push(t);
+            }
+            const sorted = [...groups.values()].sort((a, b) => {
+              if (a.clubId === null) return 1;
+              if (b.clubId === null) return -1;
+              return a.label.localeCompare(b.label, "ru");
+            });
+            return sorted.map((g) => (
+              <div key={g.clubId ?? "_none"} className="border-b border-zinc-100 last:border-b-0">
+                <div className="flex items-center gap-2 border-b border-zinc-50 bg-zinc-50/60 px-4 py-1.5">
+                  <Building2 className="h-3.5 w-3.5 text-zinc-400" />
+                  <span className="text-xs font-bold text-zinc-700">{g.label}</span>
+                  <span className="text-[11px] text-zinc-400">{g.teams.length} команд{g.teams.length === 1 ? "а" : ""}</span>
+                </div>
+                {g.teams.map((t) => (
+                  <div key={t.id} className={cn("group flex flex-wrap items-center gap-2 border-b border-zinc-50 px-4 py-2.5 hover:bg-zinc-50/60", selected.has(t.id) && "bg-emerald-50/50")}>
+                    {canDelete && (
+                      <RowCheckbox
+                        checked={selected.has(t.id)}
+                        onChange={() => {
+                          const next = new Set(selected);
+                          if (next.has(t.id)) next.delete(t.id);
+                          else next.add(t.id);
+                          setSelected(next);
+                        }}
+                      />
+                    )}
+                    {t.logoUrl ? (
+                      <img src={t.logoUrl} alt="" className="h-8 w-8 rounded-lg border border-zinc-200 object-cover" />
+                    ) : null}
+                    <button
+                      onClick={() => onOpenTeam?.(t.id)}
+                      className="rounded font-semibold text-zinc-800 hover:bg-emerald-50 hover:text-emerald-700"
+                      title="Открыть карточку команды: состав, фото, матчи"
+                    >
+                      {t.name}
+                    </button>
+                    {g.clubId === null && t.club ? <Badge variant="outline" className="text-zinc-500">{t.club.name}</Badge> : null}
+                    {t.city && <span className="text-xs text-zinc-400">{t.city}</span>}
+                    <span className="ml-auto text-xs text-zinc-400">{t.matchesCount} матчей · {t.registrationsCount} заявок</span>
+                    <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-zinc-500 hover:text-emerald-700" onClick={() => setTeamForm({ id: t.id, name: t.name, clubId: t.club?.id ?? "", city: t.city ?? "", logoUrl: t.logoUrl ?? "" })}>
+                      <Pencil className="mr-1 h-3.5 w-3.5" /> Изменить
+                    </Button>
+                    {canDelete ? (
+                      <SmartDelete
+                        endpoint={`/api/admin/teams/${t.id}`}
+                        entityLabel={`Команда «${t.name}»`}
+                        title={`Удаление команды «${t.name}»`}
+                        onDone={() => { bump(); onReload(); }}
+                        onOpenDetail={onOpenTeam ? () => onOpenTeam(t.id) : undefined}
+                      />
+                    ) : null}
+                  </div>
+                ))}
               </div>
-            ))}
+            ));
+          })()}
           </div>
         </>
       ))}

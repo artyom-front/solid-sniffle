@@ -8,7 +8,7 @@
 // протокола); в строках подписанные кнопки вместо иконок-«пальцев»
 // (feedback66: «не могу найти, как отредактировать»).
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -64,6 +64,12 @@ export function MatchesCrudPanel({ bump, version, overview, onOpenProtocol }: { 
   const [deleteDialog, setDeleteDialog] = useState<(AdminMatch & { isFriendly?: boolean }) | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [bulkDialog, setBulkDialog] = useState(false);
+  // v1.0.86 (feedback86 №1): туры — «папки». По умолчанию раскрыт только
+  // АКТУАЛЬНЫЙ тур (ближайший к сегодняшней дате) — остальное свёрнуто:
+  // список из портянки становится навигацией по турам. null = «все
+  // раскрыты» (после «Развернуть всё»); до первого клика (undefined-набор
+  // не задан) открыты актуальный тур и «без тура».
+  const [openRounds, setOpenRounds] = useState<Set<number | null> | null | undefined>(undefined);
 
   const leagues = overview?.leagues ?? [];
   const league = leagues.find((l) => l.id === (leagueId || leagues[0]?.id));
@@ -85,6 +91,54 @@ export function MatchesCrudPanel({ bump, version, overview, onOpenProtocol }: { 
       return next;
     });
   };
+
+  // v1.0.86 (feedback86 №1): группировка по турам. Матчи сезона делятся
+  // на блоки «N тур» (без тура — отдельный блок); внутри блока —
+  // привычные строки. Актуальный тур (ближайший к сегодня) раскрыт,
+  // остальные свёрнуты — в большом сезоне сразу видна структура, а не
+  // портянка. Товарищеские матчи туров не имеют — остаются одним списком.
+  const rounds = useMemo(() => {
+    const byRound = new Map<number | null, typeof matches>();
+    for (const m of matches) {
+      const r = m.isFriendly ? null : (m.round ?? null);
+      const list = byRound.get(r) ?? [];
+      list.push(m);
+      byRound.set(r, list);
+    }
+    for (const [r, list] of byRound) {
+      list.sort((a, b) => new Date(a.kickoff).getTime() - new Date(b.kickoff).getTime());
+    }
+    const keys = [...byRound.keys()].sort((a, b) => (a ?? Infinity) - (b ?? Infinity));
+    const activeRound = keys.reduce<number | null>((best, r) => {
+      if (r === null) return best;
+      // ближайший тур к сегодня: минимальная |сегодня − тур|
+      const day = 24 * 3600 * 1000;
+      const now = Date.now();
+      const score = (x: number | null) => {
+        if (x === null) return Infinity;
+        const t = byRound.get(x)!.reduce((acc, m) => acc + new Date(m.kickoff).getTime(), 0) / byRound.get(x)!.length;
+        return Math.abs(now - t);
+      };
+      return score(r) < score(best ?? null) ? r : best;
+    }, null);
+    return { byRound, keys, activeRound };
+  }, [matches]);
+  // до первого ручного клика: открыты актуальный тур и «без тура»
+  const roundOpen = (r: number | null) =>
+    openRounds === undefined
+      ? r === null || r === rounds.activeRound
+      : openRounds === null
+        ? true
+        : openRounds.has(r);
+  const toggleRound = (r: number | null) => {
+    setOpenRounds((prev) => {
+      const cur = prev === null || prev === undefined ? new Set<number | null>([null, rounds.activeRound]) : new Set(prev);
+      if (cur.has(r)) cur.delete(r);
+      else cur.add(r);
+      return cur;
+    });
+  };
+  const allRoundsOpen = roundOpen(rounds.keys[0] ?? null) && rounds.keys.every((r) => roundOpen(r));
 
   const toggleSelectAll = () => {
     setSelected(allSelected ? new Set() : new Set(matches.map((m) => m.id)));
@@ -198,61 +252,70 @@ export function MatchesCrudPanel({ bump, version, overview, onOpenProtocol }: { 
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-        {matches.map((m) => {
-          const isSel = selected.has(m.id);
-          const brigade = m.officials.filter((o) => o.role !== "REFEREE");
+      {/* v1.0.86 (feedback86 №1): матчи сгруппированы по турам — блоки
+          «N тур» с датами периода и счётчиком; клик по заголовку —
+          свернуть/развернуть. Товарищеские (без туров) — один блок. */}
+      {mode === "league" && matches.length > 0 && rounds.keys.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-zinc-400">Туры:</span>
+          {rounds.keys.map((r) => (
+            <button
+              key={String(r)}
+              onClick={() => toggleRound(r)}
+              className={`rounded-full border px-2 py-0.5 font-medium transition-colors ${roundOpen(r) ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-zinc-200 bg-white text-zinc-500 hover:border-emerald-100 hover:text-emerald-600"}`}
+            >
+              {r === null ? "без тура" : `${r} тур`} · {(rounds.byRound.get(r) ?? []).length}
+            </button>
+          ))}
+          <button
+            className="ml-auto text-zinc-400 underline-offset-2 hover:text-emerald-700 hover:underline"
+            onClick={() => setOpenRounds(allRoundsOpen ? new Set<number | null>() : null)}
+          >
+            {allRoundsOpen ? "свернуть все" : "развернуть все"}
+          </button>
+        </div>
+      )}
+
+      {mode === "league" && matches.length > 0 ? (
+        rounds.keys.map((r) => {
+          const list = rounds.byRound.get(r) ?? [];
+          if (list.length === 0) return null;
+          const dates = list.map((m) => new Date(m.kickoff));
+          const period = dates.length > 1
+            ? `${fmtDate(dates.reduce((a, b) => (a < b ? a : b)).toISOString())} — ${fmtDate(dates.reduce((a, b) => (a > b ? a : b)).toISOString())}`
+            : fmtDate(dates[0].toISOString());
+          const done = list.filter((m) => m.status === "COMPLETED" || m.status === "WALKOVER").length;
           return (
-            <div key={m.id} className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-zinc-50 px-4 py-2.5 last:border-b-0 transition-colors", isSel && "bg-emerald-50/50")}>
+            <div key={String(r)} className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
               <button
-                onClick={() => toggleSelect(m.id)}
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded"
-                aria-label={isSel ? "Снять выделение" : "Выбрать матч"}
+                onClick={() => toggleRound(r)}
+                className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 border-b border-zinc-100 bg-zinc-50/70 px-4 py-2 text-left hover:bg-emerald-50/40"
               >
-                {isSel ? <CheckSquare className="h-4 w-4 text-emerald-600" /> : <Square className="h-4 w-4 text-zinc-300 hover:text-zinc-400" />}
+                <CalendarPlus className="h-3.5 w-3.5 text-emerald-600" />
+                <span className="text-sm font-bold text-zinc-800">{r === null ? "Без тура" : `${r} тур`}</span>
+                <span className="text-xs text-zinc-400">{period}</span>
+                <span className="text-xs font-medium text-zinc-500">{list.length} матчей</span>
+                {done < list.length && (
+                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                    не сыграно: {list.length - done}
+                  </span>
+                )}
+                {r === rounds.activeRound && (
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">текущий</span>
+                )}
+                <span className="ml-auto text-[11px] font-medium text-zinc-400">{roundOpen(r) ? "свернуть ⌃" : `развернуть ⌄ (${list.length})`}</span>
               </button>
-              {m.isFriendly ? (
-                <Badge variant="outline" className="border-zinc-200 text-zinc-400">друж.</Badge>
-              ) : (
-                <span className="w-14 shrink-0 font-mono text-xs text-zinc-400">{m.round ? `${m.round} тур` : "—"}</span>
-              )}
-              <span className="w-36 shrink-0 text-xs text-zinc-400">{fmtDate(m.kickoff)}</span>
-              <span className="flex min-w-[200px] flex-1 items-center gap-2 text-sm font-medium text-zinc-700">
-                {m.homeTeam.name}
-                <ScoreBox score={m.homeScore !== null ? { home: m.homeScore, away: m.awayScore ?? 0 } : null} status={m.status} />
-                {m.awayTeam.name}
-              </span>
-              <StatusBadge status={m.status} />
-              {m.isImportant && (
-                <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-600" title="Матч помечен как важный">
-                  <Trophy className="mr-1 h-3 w-3" />важный
-                </Badge>
-              )}
-              {m.referee ? (
-                <Badge variant="outline" className="font-normal text-zinc-500"><Flag className="mr-1 h-3 w-3" />{m.referee.name}</Badge>
-              ) : (
-                <Badge variant="outline" className="border-red-200 bg-red-50 text-red-500">судья не назначен</Badge>
-              )}
-              {brigade.length > 0 && (
-                <Badge variant="outline" className="font-normal text-zinc-400" title={brigade.map((o) => `${o.person.name} — ${MATCH_OFFICIAL_ROLES.find((r) => r.code === o.role)?.name ?? o.role}`).join("\n")}>
-                  +{brigade.length} в бригаде
-                </Badge>
-              )}
-              <div className="ml-auto flex shrink-0 items-center gap-1">
-                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-zinc-500 hover:text-emerald-700" onClick={() => onOpenProtocol(m.id)} title="Составы, события, завершение матча">
-                  <ClipboardPen className="mr-1 h-3.5 w-3.5" /> Протокол
-                </Button>
-                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-zinc-500 hover:text-emerald-700" onClick={() => setEdit(rowToForm(m, effectiveSeasonId))} title="Изменить дату, стадион, тур, судью, бригаду">
-                  <Pencil className="mr-1 h-3.5 w-3.5" /> Изменить
-                </Button>
-                <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-zinc-400 hover:text-red-600" onClick={() => setDeleteDialog(m)} aria-label="Удалить матч" title="Удалить матч">
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </div>
+              {roundOpen(r) && list.map((m) => <MatchRow key={m.id} m={m} selected={selected.has(m.id)} onToggle={() => toggleSelect(m.id)} onOpenProtocol={() => onOpenProtocol(m.id)} onEdit={() => setEdit(rowToForm(m, effectiveSeasonId))} onDelete={() => setDeleteDialog(m)} />)}
             </div>
           );
-        })}
-      </div>
+        })
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
+          {matches.map((m) => (
+            <MatchRow key={m.id} m={m} selected={selected.has(m.id)} onToggle={() => toggleSelect(m.id)} onOpenProtocol={() => onOpenProtocol(m.id)} onEdit={() => setEdit(rowToForm(m, effectiveSeasonId))} onDelete={() => setDeleteDialog(m)} />
+          ))}
+        </div>
+      )}
       {matches.length > 0 && (
         <p className="text-xs text-zinc-400">
           Статус «Завершён» ставится протоколом (составы → события → «Завершить»), а не вручную · дату, стадион, тур и бригаду завершённого матча можно править без Reset
@@ -333,6 +396,67 @@ export function MatchesCrudPanel({ bump, version, overview, onOpenProtocol }: { 
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+/** v1.0.86 (feedback86 №1): строка матча, вынесенная из списка — строка
+ *  используется и в плоском списке (товарищеские), и внутри блока тура.
+ *  Содержимое прежнее: чекбокс, дата, пары со счётом, статус, судья,
+ *  бригада, кнопки протокола/изменения/удаления. Без колонки тура —
+ *  тур теперь заголовок блока. */
+function MatchRow({ m, selected, onToggle, onOpenProtocol, onEdit, onDelete }: {
+  m: AdminMatch & { isFriendly?: boolean };
+  selected: boolean;
+  onToggle: () => void;
+  onOpenProtocol: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const brigade = m.officials.filter((o) => o.role !== "REFEREE");
+  return (
+    <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-zinc-50 px-4 py-2.5 last:border-b-0 transition-colors", selected && "bg-emerald-50/50")}>
+      <button
+        onClick={onToggle}
+        className="flex h-5 w-5 shrink-0 items-center justify-center rounded"
+        aria-label={selected ? "Снять выделение" : "Выбрать матч"}
+      >
+        {selected ? <CheckSquare className="h-4 w-4 text-emerald-600" /> : <Square className="h-4 w-4 text-zinc-300 hover:text-zinc-400" />}
+      </button>
+      {m.isFriendly && <Badge variant="outline" className="border-zinc-200 text-zinc-400">друж.</Badge>}
+      <span className="w-36 shrink-0 text-xs text-zinc-400">{fmtDate(m.kickoff)}</span>
+      <span className="flex min-w-[200px] flex-1 items-center gap-2 text-sm font-medium text-zinc-700">
+        {m.homeTeam.name}
+        <ScoreBox score={m.homeScore !== null ? { home: m.homeScore, away: m.awayScore ?? 0 } : null} status={m.status} />
+        {m.awayTeam.name}
+      </span>
+      <StatusBadge status={m.status} />
+      {m.isImportant && (
+        <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-600" title="Матч помечен как важный">
+          <Trophy className="mr-1 h-3 w-3" />важный
+        </Badge>
+      )}
+      {m.referee ? (
+        <Badge variant="outline" className="font-normal text-zinc-500"><Flag className="mr-1 h-3 w-3" />{m.referee.name}</Badge>
+      ) : (
+        <Badge variant="outline" className="border-red-200 bg-red-50 text-red-500">судья не назначен</Badge>
+      )}
+      {brigade.length > 0 && (
+        <Badge variant="outline" className="font-normal text-zinc-400" title={brigade.map((o) => `${o.person.name} — ${MATCH_OFFICIAL_ROLES.find((r) => r.code === o.role)?.name ?? o.role}`).join("\n")}>
+          +{brigade.length} в бригаде
+        </Badge>
+      )}
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-zinc-500 hover:text-emerald-700" onClick={onOpenProtocol} title="Составы, события, завершение матча">
+          <ClipboardPen className="mr-1 h-3.5 w-3.5" /> Протокол
+        </Button>
+        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-zinc-500 hover:text-emerald-700" onClick={onEdit} title="Изменить дату, стадион, тур, судью, бригаду">
+          <Pencil className="mr-1 h-3.5 w-3.5" /> Изменить
+        </Button>
+        <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-zinc-400 hover:text-red-600" onClick={onDelete} aria-label="Удалить матч" title="Удалить матч">
+          <Trash2 className="h-3.5 w-3.5" />
+        </Button>
+      </div>
     </div>
   );
 }

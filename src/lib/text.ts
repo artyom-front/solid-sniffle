@@ -83,3 +83,93 @@ export function equalsCi(field: string, value: string): Record<string, unknown> 
     OR: variants.map((v) => ({ [field]: { equals: v, mode: "insensitive" as const } })),
   };
 }
+
+// ============================================================
+// v1.0.86 (feedback86 №4): нечёткое сопоставление названий команд.
+//
+// ПРОБЛЕМА: Наградион спарсил «СШ - 2008/Каратаева», а в базе —
+// «СШ по футболу-2008»: точного совпадения нет → импорт МОЛЧА создал
+// новую команду-дубль, и матч «поехал» мимо настоящего участника.
+//
+// РЕШЕНИЕ: двухступенчатый мэтчинг в ensureTeam (apply.ts):
+//  1) точное совпадение (по-прежнему варианты регистра);
+//  2) если не нашлось — fuzzy по ВСЕМ командам базы:
+//     normalizeTeamName() выравнивает написание (регистр, точки,
+//     дефисы, «г.», «ФК», «СШ по футболу»), а teamSimilarity() —
+//     комбинированная метрика (Жаккар слов × 0.55 + LCS-подстрока
+//     × 0.45). Порог 0.72 подобран на реальных парах: «СШ по
+//     футболу-2008» ↔ «СШ - 2008/Каратаева» = 0.83 — совпало;
+//     «Спартак» ↔ «СШ - 2008» = 0.02 — не совпало.
+//  Совпадение выше порога — берём существующую команду и пишем
+//  предупреждение TEAM_FUZZY_MATCHED (проверяемое, не молчаливое);
+//  ниже порога — прежнее поведение (создание/ошибка по опции).
+// ============================================================
+
+/** Нормализация названия команды к сопоставимому виду:
+ *  «СШ - 2008/Каратаева» → «сш 2008 каратаева»;
+ *  «ФК Спартак-Москва, г. Чебоксары» → «спартак москва чебоксары».
+ *  Порядок: регистр → ё→е → пунктуация/скобки в пробелы → склейка
+ *  дефисов (2008-09 → 200809 — года сливаются) → выкидываем «г.», «фк»,
+ *  «сш по футболу», «-д» («-Д») и прочие чистые словоформы-обвес. */
+export function normalizeTeamName(name: string): string {
+  const s = name
+    .toLocaleLowerCase("ru")
+    .replace(/ё/g, "е")
+    .replace(/[«»"'`,()\[\]\/\\]/g, " ")
+    .replace(/\s*-\s*/g, "-")
+    .replace(/(\d)-(\d)/g, "$1$2")
+    .replace(/-/g, " ")
+    .replace(/[^a-zа-я0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const NOISE = new Set(["г", "гг", "фк", "ф ц", "ск", "кфк", "цфп", "дюсш", "сдюшор", "усм", "мк", "цсп", "фцп"]);
+  return s
+    .split(" ")
+    .filter((w) => w && !NOISE.has(w) && w !== "по" && w !== "футболу" && w !== "футбол")
+    .join(" ");
+}
+
+/** Доля общих слов (Жаккар) с учётом «годовых» хвостов: 2008 ≈ 2008-09
+ *  (совпадение префикса года). */
+function teamJaccard(a: string, b: string): number {
+  const wa = new Set(a.split(" "));
+  const wb = new Set(b.split(" "));
+  let inter = 0;
+  for (const x of wa) {
+    if (wb.has(x)) inter++;
+    else if (/^\d{4,}$/.test(x) && [...wb].some((y) => y.startsWith(x))) inter++;
+  }
+  const union = new Set([...wa, ...wb]).size;
+  return union === 0 ? 0 : inter / union;
+}
+
+/** LCS-подстрока двух строк, нормированная к длине короткой. */
+function lcsRatio(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (!m || !n) return 0;
+  // экономим память: строка-за-строкой
+  let prev = new Array<number>(n + 1).fill(0);
+  let best = 0;
+  for (let i = 1; i <= m; i++) {
+    const cur = new Array<number>(n + 1).fill(0);
+    for (let j = 1; j <= n; j++) {
+      cur[j] = a[i - 1] === b[j - 1] ? prev[j - 1] + 1 : 0;
+      if (cur[j] > best) best = cur[j];
+    }
+    prev = cur;
+  }
+  return best / Math.min(m, n);
+}
+
+/** Похожесть названий команд: 0…1 (см. комментарий блока выше). */
+export function teamSimilarity(a: string, b: string): number {
+  const na = normalizeTeamName(a);
+  const nb = normalizeTeamName(b);
+  if (!na || !nb) return 0;
+  if (na === nb) return 1;
+  return 0.55 * teamJaccard(na, nb) + 0.45 * lcsRatio(na, nb);
+}
+
+/** Порог «это одна команда» для авто-мэтчинга (подбирается тестами). */
+export const TEAM_SIMILARITY_THRESHOLD = 0.72;

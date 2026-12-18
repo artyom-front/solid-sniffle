@@ -61,7 +61,7 @@ import {
   type NagradionProtocol,
 } from "./types";
 import { splitFullName } from "./parse";
-import { caseVariants } from "@/lib/text";
+import { caseVariants, teamSimilarity, TEAM_SIMILARITY_THRESHOLD } from "@/lib/text";
 import { hasRefereeCorpsRole, normalizeRoles } from "@/lib/roles";
 
 type Tx = PrismaTypes.TransactionClient;
@@ -98,6 +98,11 @@ export interface NagradionApplyResult {
   sourceScore: { home: number; away: number } | null;
   /** Что не попало в базу: события без сопоставленного автора и строки составов/штаба без профиля */
   unmapped: { events: number; persons: number };
+  /**
+   * v1.0.86 (feedback86 №5): сколько трансферов сделано при импорте —
+   * активная заявка игрока за другую команду закрыта, новая создана.
+   */
+  transferred: number;
   /** Тёзки для сравнения: 2+ персоны с тем же ФИО — выбор профиля или Merge в панели */
   mergeSuggestions: NagradionMergeSuggestion[];
   /**
@@ -344,6 +349,7 @@ export async function applyNagradionProtocol(
     computedScore: null,
     sourceScore: protocol.score ? { home: protocol.score.home, away: protocol.score.away } : null,
     unmapped: { events: 0, persons: 0 },
+    transferred: 0,
     mergeSuggestions: [],
     picked: [],
   };
@@ -492,6 +498,32 @@ async function runApply(
               r.actions.push({ kind: "team", name: found[0].name, status: "exists" });
             }
             return found[0].id;
+          }
+          // v1.0.86 (feedback86 №4): точного совпадения нет — НЕ создаём
+          // дубль сразу, а ищем ПОХОЖУЮ команду по всей базе: Наградион
+          // часто пишет одну и ту же команду по-разному («СШ по
+          // футболу-2008» → «СШ - 2008/Каратаева»). Порог — в lib/text.ts,
+          // совпадение подкреплено юнит-тестами и НЕ молчит: в отчёт идёт
+          // предупреждение, чтобы админ видел подмену и проверил её.
+          const allTeams = await tx.team.findMany({ select: { id: true, name: true, city: true } });
+          let best: { id: string; name: string; score: number } | null = null;
+          for (const t of allTeams) {
+            const score = teamSimilarity(name, t.name);
+            if (score >= TEAM_SIMILARITY_THRESHOLD && (!best || score > best.score)) {
+              best = { id: t.id, name: t.name, score };
+            }
+          }
+          if (best) {
+            warn(
+              "TEAM_FUZZY_MATCHED",
+              `Команда «${name}» в базе не найдена точно — сопоставлена с похожей «${best.name}» (${Math.round(best.score * 100)}% совпадения). Если это ДРУГАЯ команда — переименуйте строку в форме и повторите импорт`
+            );
+            if (city) {
+              const cur = await tx.team.findUnique({ where: { id: best.id }, select: { city: true } });
+              if (!cur?.city) await tx.team.update({ where: { id: best.id }, data: { city } });
+            }
+            r.actions.push({ kind: "team", name: best.name, status: "exists", message: `нечёткое совпадение ${Math.round(best.score * 100)}% (вместо «${name}»)` });
+            return best.id;
           }
           if (!o.createMissingTeams) {
             throw new NagradionApplyError(`Команда «${name}» не найдена — включите создание команд или заведите её вручную`);
@@ -789,11 +821,42 @@ async function runApply(
           if (!isFriendly && o.createRegistrations) {
             let createdRegs = 0;
             const kickoffForReg = kickoff ?? seasonStart ?? new Date();
-            const ensureRegistration = async (personId: string, roleCode: string, number: number | null) => {
+            const ensureRegistration = async (personId: string, roleCode: string, number: number | null, who: string) => {
               const has = await tx.registration.findFirst({
                 where: { personId, teamId, seasonId: ctx.seasonId, OR: [{ endDate: null }, { endDate: { gte: kickoffForReg } }] },
               });
               if (has) return false;
+              // v1.0.86 (feedback86 №5): ТРАНСФЕР. У игрока есть активная
+              // заявка за ДРУГУЮ команду этого сезона — значит, он перешёл:
+              // старую закрываем днём ПЕРЕД матчем (последний день в старой
+              // команде), новую открываем днём матча. Дата взята из даты
+              // матча — «до или после игры» решается одним днём: играл за
+              // новую команду в этом матче → с этого матча числится в ней.
+              // Предупреждение не молчит: в отчёт идёт TRANSFER.
+              const activeElsewhere = await tx.registration.findFirst({
+                where: {
+                  personId,
+                  seasonId: ctx.seasonId,
+                  teamId: { not: teamId },
+                  status: "ACTIVE",
+                  OR: [{ endDate: null }, { endDate: { gte: kickoffForReg } }],
+                },
+                include: { team: { select: { name: true } } },
+              });
+              if (activeElsewhere) {
+                let moveDate = new Date(kickoffForReg);
+                moveDate.setDate(moveDate.getDate() - 1);
+                if (moveDate < activeElsewhere.startDate) moveDate = activeElsewhere.startDate;
+                await tx.registration.update({
+                  where: { id: activeElsewhere.id },
+                  data: { endDate: moveDate, status: "ENDED" },
+                });
+                warn(
+                  "TRANSFER",
+                  `«${who}»: заявка за «${activeElsewhere.team.name}» закрыта ${moveDate.toISOString().slice(0, 10)} — игрок заявлен за «${team.name}» с ${kickoffForReg.toISOString().slice(0, 10)} (трансфер по матчу)`
+                );
+                r.transferred++;
+              }
               try {
                 await tx.registration.create({
                   data: { personId, teamId, seasonId: ctx.seasonId, startDate: kickoffForReg, role: roleCode, status: "ACTIVE", number },
@@ -809,7 +872,7 @@ async function runApply(
               }
             };
             for (const { personId, player } of resolvedPlayersByTeam[side]) {
-              if (await ensureRegistration(personId, "PLAYER", player.number ?? null)) createdRegs++;
+              if (await ensureRegistration(personId, "PLAYER", player.number ?? null, player.name)) createdRegs++;
             }
             // штаб из вкладки «Составы» — заявки с ролью должности
             for (const off of team.officials) {
@@ -821,7 +884,7 @@ async function runApply(
               const res = await resolvePerson(`${side}:staff:${off.fullName}`, off.fullName, "staff", { roleCode });
               const personId = pid(res);
               if (!personId) continue;
-              if (await ensureRegistration(personId, roleCode, null)) createdRegs++;
+              if (await ensureRegistration(personId, roleCode, null, off.fullName)) createdRegs++;
             }
             if (createdRegs > 0) {
               r.actions.push({ kind: "registration", name: team.name, status: "created", message: `${createdRegs} активных заявок` });

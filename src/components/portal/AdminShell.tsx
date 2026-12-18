@@ -50,6 +50,8 @@ interface AdminMatch {
   homeTeam: { id: string; name: string };
   awayTeam: { id: string; name: string };
   referee: { id: string; name: string } | null;
+  /** v1.0.86: товарищеские в ProtocolList — своя под-группа */
+  isFriendly?: boolean;
 }
 
 interface Props {
@@ -550,13 +552,78 @@ function AdminNav({ groups, sections, section, onSelect }: {
   );
 }
 
-/** Список протоколов: к вводу + завершённые */
+/** Список протоколов: к вводу + завершённые.
+ *  v1.0.86 (feedback86 №1): внутри обоих блоков матчи сгруппированы по
+ *  турам — «папки» с заголовком-строкой тура, а не портянка. Группа
+ *  по умолчанию раскрыта в «К вводу» (там работа) и свёрнута в
+ *  «Завершённых» (там архив). */
 function ProtocolList({ matches, loading, hasSeason, onOpen }: { matches: AdminMatch[]; loading: boolean; hasSeason: boolean; onOpen: (id: string) => void }) {
   const pending = matches.filter((m) => m.status === "SCHEDULED" || m.status === "LIVE");
   const done = matches.filter((m) => m.status === "COMPLETED" || m.status === "WALKOVER");
+  const [closedRounds, setClosedRounds] = useState<Set<string>>(new Set());
+  const [openedArchive, setOpenedArchive] = useState<Set<string>>(new Set());
 
   if (!hasSeason) return <p className="text-sm text-zinc-400">Создайте лигу и сезон в разделе «Лиги и сезоны»</p>;
   if (loading && !matches.length) return <p className="py-8 text-center text-sm text-zinc-400">Загрузка...</p>;
+
+  /** Группировка тура: ключ и подпись («3 тур» / «без тура») */
+  const roundKey = (m: AdminMatch) => (m.isFriendly ? "f" : m.round != null ? `r${m.round}` : "n");
+  const roundLabel = (m: AdminMatch[]) => (m[0].isFriendly ? "Товарищеские" : m[0].round != null ? `${m[0].round} тур` : "Без тура");
+
+  /** Список с под-группами по турам; archive=true — группы свёрнуты */
+  const groupedList = (list: AdminMatch[], archive: boolean) => {
+    const groups = new Map<string, AdminMatch[]>();
+    for (const m of list) {
+      const k = roundKey(m);
+      const g = groups.get(k) ?? [];
+      g.push(m);
+      groups.set(k, g);
+    }
+    const sorted = [...groups.entries()].sort((a, b) => {
+      const num = (k: string) => (k.startsWith("r") ? Number(k.slice(1)) : k === "f" ? -1 : 1e9);
+      return num(a[0]) - num(b[0]);
+    });
+    return sorted.map(([k, g]) => {
+      const key = (archive ? "a-" : "p-") + k;
+      const open = archive ? openedArchive.has(key) : !closedRounds.has(key);
+      return (
+        <div key={key}>
+          {g.length > 0 && (
+            <button
+              onClick={() => {
+                if (archive) {
+                  setOpenedArchive((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+                } else {
+                  setClosedRounds((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+                }
+              }}
+              className="flex w-full items-center gap-2 border-b border-zinc-100 bg-zinc-50/60 px-4 py-1.5 text-left text-xs font-semibold text-zinc-500 hover:bg-zinc-50"
+            >
+              <span className="text-zinc-800">{roundLabel(g)}</span>
+              <span className="text-zinc-400">{g.length} матчей</span>
+              <span className="ml-auto text-[11px] text-zinc-400">{open ? "свернуть ⌃" : "развернуть ⌄"}</span>
+            </button>
+          )}
+          {open && g.map((m) => (
+            <button key={m.id} onClick={() => onOpen(m.id)} className={`flex w-full flex-wrap items-center gap-x-4 gap-y-1 border-b border-zinc-100 px-4 py-3 text-left transition-colors hover:bg-emerald-50/40 ${archive ? "py-2.5 hover:bg-zinc-50" : ""}`}>
+              <div className="w-36 shrink-0 text-xs text-zinc-400">{fmtDate(m.kickoff, archive)}</div>
+              <div className={`flex min-w-[220px] flex-1 items-center gap-2 text-sm ${archive ? "text-zinc-500" : "font-medium text-zinc-700"}`}>
+                {m.homeTeam.name}
+                <ScoreBox score={m.homeScore !== null ? { home: m.homeScore, away: m.awayScore ?? 0 } : null} status={m.status} />
+                {m.awayTeam.name}
+              </div>
+              <StatusBadge status={m.status} />
+              {!archive && (m.referee ? (
+                <span className="flex items-center gap-1 text-xs text-zinc-400"><Flag className="h-3 w-3" />{m.referee.name}</span>
+              ) : (
+                <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-medium text-red-600">судья не назначен</span>
+              ))}
+            </button>
+          ))}
+        </div>
+      );
+    });
+  };
 
   return (
     <div className="space-y-4">
@@ -573,39 +640,15 @@ function ProtocolList({ matches, loading, hasSeason, onOpen }: { matches: AdminM
           <ClipboardPen className="h-4 w-4 text-emerald-600" /> К вводу протокола · {pending.length}
         </div>
         {pending.length === 0 && <p className="py-8 text-center text-sm text-zinc-400">Нет матчей, ожидающих протокола</p>}
-        {pending.map((m) => (
-          <button key={m.id} onClick={() => onOpen(m.id)} className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 border-b border-zinc-100 px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-emerald-50/40">
-            <div className="w-36 shrink-0 text-xs text-zinc-400">{fmtDate(m.kickoff)}</div>
-            <div className="flex min-w-[220px] flex-1 items-center gap-2 text-sm font-medium text-zinc-700">
-              {m.homeTeam.name}
-              <ScoreBox score={m.homeScore !== null ? { home: m.homeScore, away: m.awayScore ?? 0 } : null} status={m.status} />
-              {m.awayTeam.name}
-            </div>
-            <StatusBadge status={m.status} />
-            {m.referee ? (
-              <span className="flex items-center gap-1 text-xs text-zinc-400"><Flag className="h-3 w-3" />{m.referee.name}</span>
-            ) : (
-              <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-medium text-red-600">судья не назначен</span>
-            )}
-          </button>
-        ))}
+        {groupedList(pending, false)}
       </div>
 
       <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
         <div className="border-b border-zinc-100 bg-zinc-50 px-4 py-2.5 text-sm font-bold text-zinc-600">
           Завершённые · {done.length}
         </div>
-        {done.map((m) => (
-          <button key={m.id} onClick={() => onOpen(m.id)} className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 border-b border-zinc-100 px-4 py-2.5 text-left transition-colors last:border-b-0 hover:bg-zinc-50">
-            <div className="w-36 shrink-0 text-xs text-zinc-400">{fmtDate(m.kickoff, false)}</div>
-            <div className="flex min-w-[220px] flex-1 items-center gap-2 text-sm text-zinc-500">
-              {m.homeTeam.name}
-              <ScoreBox score={m.homeScore !== null ? { home: m.homeScore, away: m.awayScore ?? 0 } : null} status={m.status} />
-              {m.awayTeam.name}
-            </div>
-            <StatusBadge status={m.status} />
-          </button>
-        ))}
+        {done.length === 0 && <p className="py-6 text-center text-sm text-zinc-400">Завершённых матчей ещё нет</p>}
+        {groupedList(done, true)}
       </div>
     </div>
   );
