@@ -17,6 +17,7 @@ import { normalizeRoles, refereeFromRoles, hasRefereeCorpsRole } from "@/lib/rol
 import { assertPlayerRegistrationAllowed } from "@/lib/engine/conflicts";
 import { REGISTRATION_ROLE_CODES } from "@/lib/registration-roles";
 import { assertSeasonInScope } from "@/lib/scope";
+import { caseVariants, normalizeTeamName, teamSimilarity, TEAM_SIMILARITY_THRESHOLD } from "@/lib/text";
 import type { Prisma } from "@prisma/client";
 
 type Row = Record<string, string>;
@@ -156,8 +157,48 @@ async function importRow(
     if (!name) throw new HttpError(422, "Пустое название команды");
     const city = col(r, ["город", "city"]);
     const clubName = col(r, ["клуб", "club"]);
-    const existing = await tx.team.findFirst({ where: { name: { equals: name, mode: "insensitive" } } });
-    if (existing) return { status: "exists", name, message: "команда уже существует" };
+    // v1.0.87 (feedback87 · «ФК Рубин» задублировался): точное совпадение —
+    // по ВАРИАНТАМ РЕГИСТРА (insensitive молчит на коллации C), затем по
+    // НОРМАЛИЗОВАННОМУ ключу («ФК «Рубин-Ядринмолоко»» = «ФК
+    // Рубин-Ядринмолоко»); похожая, но не равная команда — строка
+    // ОТКАЗА с объяснением, а не молчаливый дубль.
+    const found = await tx.team.findMany({ where: { OR: caseVariants(name).map((v) => ({ name: v })) } });
+    let existing: { id: string; name: string; city: string | null } | null = found[0] ?? null;
+    let variantOf: string | null = null;
+    if (!existing) {
+      const key = normalizeTeamName(name);
+      if (key) {
+        const all = await tx.team.findMany({ select: { id: true, name: true, city: true } });
+        const hit = all.find((t) => normalizeTeamName(t.name) === key);
+        if (hit) {
+          existing = hit;
+          variantOf = hit.name;
+        }
+      }
+    }
+    if (existing) {
+      if (city && !existing.city) {
+        await tx.team.update({ where: { id: existing.id }, data: { city } });
+        return { status: "updated", name, message: variantOf ? `другое написание «${variantOf}» — дописан город, дубль не создан` : "дописан город" };
+      }
+      return { status: "exists", name, message: variantOf ? `то же название в другом написании («${variantOf}») — дубль не создан` : "команда уже существует" };
+    }
+    // серая зона похожести: не создаём молча — строка отчёта объяснит
+    const similar = await (async () => {
+      const all = await tx.team.findMany({ select: { id: true, name: true } });
+      let best: { id: string; name: string; score: number } | null = null;
+      for (const t of all) {
+        const score = teamSimilarity(name, t.name);
+        if (score >= TEAM_SIMILARITY_THRESHOLD && (!best || score > best.score)) best = { id: t.id, name: t.name, score };
+      }
+      return best;
+    })();
+    if (similar) {
+      throw new HttpError(
+        422,
+        `Похожа на «${similar.name}» (${Math.round(similar.score * 100)}%), но это может быть ДРУГАЯ команда. Напишите название точно как в базе (или слейте дубли в разделе «Дубли и слияние»), затем повторите импорт`
+      );
+    }
     let clubId: string | null = null;
     if (ctx.forceClubId) {
       // BOLA-фикс (v1.0.24): CLUB_ADMIN создаёт команды ТОЛЬКО в своём

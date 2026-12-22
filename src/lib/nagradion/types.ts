@@ -11,6 +11,7 @@
 // ============================================================
 
 import { hasRefereeCorpsRole, SYSTEM_ROLE_CODES, isCustomRoleCode } from "@/lib/roles";
+import { normalizeTeamName } from "@/lib/text";
 
 /** Ссылка на человека в событиях/таймлайне Наградиона */
 export interface NagradionPersonRef {
@@ -132,6 +133,15 @@ export interface NagradionProtocol {
    */
   personPicks?: Record<string, string>;
   /**
+   * v1.0.87 (feedback87 · «ФК Рубин» задублировался): выбор команды,
+   * сделанный администратором в превью. Ключ — teamPickKey(название
+   * команды из Наградиона), значение — id существующей команды либо
+   * NEW_TEAM_PICK («создать новую»). Причины: точный мэтчинг ловил не
+   * все варианты написания, а fuzzy 0.72–0.85 молчаливо подменял одну
+   * команду другой — теперь «серая зона» подтверждается человеком.
+   */
+  teamPicks?: Record<string, string>;
+  /**
    * v1.0.85 (feedback85 №3): явная роль для СОЗДАВАЕМОЙ персоны или
    * дописываемая существующему профилю без ролей. Ключ — тот же
    * personPickKey; значение — код роли (PLAYER, COACH, REFEREE…) либо
@@ -147,6 +157,47 @@ export interface NagradionProtocol {
  * профиль». Заводим константу, чтобы она не совпала с реальным id.
  */
 export const NEW_PERSON_PICK = "__new__";
+
+/** v1.0.87: значение teamPicks — «создать новую команду» (не связывать) */
+export const NEW_TEAM_PICK = "__new__";
+
+/** Ключ выбора команды: нормализованное название (см. lib/text.ts) */
+export function teamPickKey(name: string): string {
+  return normalizeTeamName(name);
+}
+
+/**
+ * v1.0.87: похожая команда-кандидат для выбора в превью импорта.
+ * score — доля совпадения (0…1), округлённая до сотых.
+ */
+export interface NagradionTeamSuggestion {
+  id: string;
+  name: string;
+  city: string | null;
+  score: number;
+}
+
+/**
+ * v1.0.87: план импорта по команде — что импорт сделал (или сделает в
+ * dryRun) с каждой стороной матча. resolved:
+ *  • exact    — точное совпадение названия (варианты регистра);
+ *  • variant  — то же название в ДРУГОМ написании (нормализация: кавычки,
+ *               дефисы, «ё» — прежняя причина дублей);
+ *  • auto     — нечёткое совпадение ≥ TEAM_AUTO_LINK_THRESHOLD (85%),
+ *               связана автоматически, в отчёте предупреждение;
+ *  • picked   — выбрана администратором в превью (teamPicks);
+ *  • created  — будет создана/создана новая команда;
+ *  • review   — ПОХОЖАЯ команда есть (72–85%), но без решения человека
+ *               импорт не подменяет — панель показывает выбор.
+ */
+export interface NagradionTeamMapping {
+  incoming: string;
+  resolved: "exact" | "variant" | "auto" | "picked" | "created" | "review";
+  teamId?: string;
+  teamName?: string;
+  score?: number;
+  candidates: NagradionTeamSuggestion[];
+}
 
 /**
  * v1.0.85 (feedback85 №3): значение personRoleCodes — «создать/оставить

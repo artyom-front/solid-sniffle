@@ -32,7 +32,7 @@ import AdminDashboard, { DashboardData } from "./AdminDashboard";
 import { BrandLogo } from "./Logo";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   LayoutDashboard, Trophy, Shield, Users, MapPin, CalendarPlus, ClipboardPen, Ban, Megaphone,
   ArrowRightLeft, GitMerge, ScrollText, Bell, Search, LogOut, Home, Menu, CalendarClock, Flag, KeyRound, Palette,
@@ -104,7 +104,10 @@ const SECTIONS: { id: Section; label: string; icon: React.ComponentType<{ classN
   { id: "formats", label: "Виды футбола", icon: Shapes, group: "Сайт", roles: ["SUPER_ADMIN"] },
   // v1.0.48: лого и иконка браузера меняются без редеплоя — SUPER_ADMIN
   { id: "branding", label: "Брендинг сайта", icon: Palette, group: "Сайт", roles: ["SUPER_ADMIN"] },
-  { id: "merge", label: "Merge профилей", icon: GitMerge, group: "Система", roles: ["SUPER_ADMIN"] },
+  // v1.0.87: «Merge профилей» → «Дубли и слияние» — владелец не находил
+  // инструмент, когда «ФК Рубин» задублировался (feedback87): название
+  // должно говорить, ЧТО здесь делается, без жаргона
+  { id: "merge", label: "Дубли и слияние", icon: GitMerge, group: "Система", roles: ["SUPER_ADMIN"] },
   { id: "users", label: "Пользователи", icon: Users2, group: "Система", roles: ["SUPER_ADMIN"] },
   { id: "security", label: "Безопасность", icon: KeyRound, group: "Система", roles: ["REFEREE", "CLUB_ADMIN", "LEAGUE_ADMIN", "SUPER_ADMIN"] },
   { id: "audit", label: "Журнал изменений", icon: ScrollText, group: "Система", roles: ["SUPER_ADMIN"] },
@@ -409,21 +412,30 @@ export default function AdminShell({ user, version, bump, onReload, branding, fo
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Тулбар */}
         <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-zinc-200 bg-white/95 px-4 backdrop-blur">
-          {/* Мобильное меню */}
-          <Sheet open={mobileNav} onOpenChange={setMobileNav}>
-            <SheetTrigger asChild>
-              <Button variant="outline" size="sm" className="h-9 w-9 border-zinc-200 p-0 lg:hidden" aria-label="Меню">
-                <Menu className="h-4 w-4" />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="w-72 gap-0 p-0">
-              <SheetTitle className="sr-only">Меню админки</SheetTitle>
-              <div className="flex items-center gap-2.5 border-b border-zinc-200 px-5 py-4">
-                <BrandLogo branding={branding} variant="light" height={32} />
-              </div>
-              {nav(() => setMobileNav(false))}
-            </SheetContent>
-          </Sheet>
+        {/* ---------- v1.0.87 (feedback87): мобильная навигация ----------
+            Раньше на телефоне всё пряталось в гамбургер-меню (двойной
+            тап на каждое действие, разделы «не находятся»). Теперь:
+             • нижний таб-бар в зоне большого пальца (4 частых раздела
+               + «Ещё» — открывает тот же полный список в шторке);
+             • поиск — иконка в шапке на всех экранах (раньше md:flex);
+             • тач-таргеты ≥ 44px (HIG/Material). */}
+        <Sheet open={mobileNav} onOpenChange={setMobileNav}>
+          <SheetContent side="left" className="w-72 gap-0 p-0">
+            <SheetTitle className="sr-only">Меню админки</SheetTitle>
+            <div className="flex items-center gap-2.5 border-b border-zinc-200 px-5 py-4">
+              <BrandLogo branding={branding} variant="light" height={32} />
+            </div>
+            {nav(() => setMobileNav(false))}
+          </SheetContent>
+        </Sheet>
+
+        <button
+          onClick={openGlobalSearch}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-500 transition-colors hover:border-emerald-300 hover:text-zinc-700 md:hidden"
+          aria-label="Поиск"
+        >
+          <Search className="h-4 w-4" />
+        </button>
 
           <div className="min-w-0">
             <p className="flex items-center gap-2 truncate text-base font-bold text-zinc-900">
@@ -494,7 +506,7 @@ export default function AdminShell({ user, version, bump, onReload, branding, fo
             <select
               value={leagueId || leagues[0]?.id || ""}
               onChange={(e) => { setLeagueId(e.target.value); setSeasonId(""); }}
-              className="h-8 rounded-md border border-zinc-200 bg-white px-2 text-sm text-zinc-700"
+              className="h-9 min-w-0 flex-1 rounded-md border border-zinc-200 bg-white px-2 text-sm text-zinc-700 sm:max-w-[15rem]"
               aria-label="Лига"
             >
               {leagues.map((l) => <option key={l.id} value={l.id}>{l.shortName ?? l.name}</option>)}
@@ -502,7 +514,7 @@ export default function AdminShell({ user, version, bump, onReload, branding, fo
             <select
               value={effectiveSeasonId}
               onChange={(e) => setSeasonId(e.target.value)}
-              className="h-8 rounded-md border border-zinc-200 bg-white px-2 text-sm text-zinc-700"
+              className="h-9 min-w-0 flex-1 rounded-md border border-zinc-200 bg-white px-2 text-sm text-zinc-700 sm:max-w-[15rem]"
               aria-label="Сезон"
             >
               {seasons.map((s) => <option key={s.id} value={s.id}>{s.name}{s.isCurrent ? " (тек.)" : ""}</option>)}
@@ -510,10 +522,70 @@ export default function AdminShell({ user, version, bump, onReload, branding, fo
           </div>
         )}
 
-        {/* Контент */}
-        <main className="min-w-0 flex-1 p-4 sm:p-6">{renderSection()}</main>
+        {/* Контент · v1.0.87: снизу запас под нижний таб-бар (56px +
+            safe-area iPhone), чтобы последняя строка не пряталась */}
+        <main className="min-w-0 flex-1 p-4 pb-28 sm:p-6 lg:pb-6">{renderSection()}</main>
       </div>
+
+      {/* Нижняя навигация для телефона (lg и меньше — до сайдбара ПК) */}
+      <MobileTabBar
+        sections={visible}
+        activeSection={activeSection}
+        role={user.role}
+        onSelect={(id) => { setSection(id); setSelectedMatchId(null); setFocusTeamId(null); setFocusPersonId(null); }}
+        onMore={() => setMobileNav(true)}
+      />
     </div>
+  );
+}
+
+/** v1.0.87 (feedback87): 4 частых раздела + «Ещё» — в зоне большого
+ *  пальца. Состав зависит от роли: судья живёт в протоколах, клубный
+ *  админ — в командах и заявках, лига — в матчах и импорте. */
+function MobileTabBar({ sections, activeSection, role, onSelect, onMore }: {
+  sections: { id: Section; label: string; icon: React.ComponentType<{ className?: string }>; group: string; roles: string[] }[];
+  activeSection: Section;
+  role: string;
+  onSelect: (id: Section) => void;
+  onMore: () => void;
+}) {
+  const SHORT: Partial<Record<Section, string>> = {
+    dashboard: "Обзор", matches: "Матчи", protocol: "Протоколы", nagradion: "Импорт",
+    teams: "Команды", people: "Люди", import: "Импорт", security: "Профиль",
+  };
+  const primary: Section[] =
+    role === "REFEREE" ? ["dashboard", "protocol"]
+    : role === "CLUB_ADMIN" ? ["dashboard", "teams", "people", "import"]
+    : ["dashboard", "matches", "protocol", "nagradion"];
+  const tabs = primary.map((id) => sections.find((s) => s.id === id)).filter((s): s is NonNullable<typeof s> => !!s);
+  return (
+    <nav
+      className="fixed inset-x-0 bottom-0 z-40 flex border-t border-zinc-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      aria-label="Быстрый доступ"
+    >
+      {tabs.map((s) => (
+        <button
+          key={s.id}
+          onClick={() => onSelect(s.id)}
+          className={cn(
+            "flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 transition-colors",
+            activeSection === s.id ? "text-emerald-600" : "text-zinc-500 active:bg-zinc-100"
+          )}
+          aria-current={activeSection === s.id ? "page" : undefined}
+        >
+          <s.icon className="h-5 w-5" />
+          <span className="w-full truncate px-0.5 text-[10px] font-medium leading-none">{SHORT[s.id] ?? s.label}</span>
+        </button>
+      ))}
+      <button
+        onClick={onMore}
+        className="flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-zinc-500 active:bg-zinc-100"
+        aria-label="Все разделы"
+      >
+        <Menu className="h-5 w-5" />
+        <span className="text-[10px] font-medium leading-none">Ещё</span>
+      </button>
+    </nav>
   );
 }
 
@@ -535,7 +607,9 @@ function AdminNav({ groups, sections, section, onSelect }: {
               onClick={() => onSelect(s.id)}
               title={s.label}
               className={cn(
-                "mb-0.5 flex min-w-0 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                // v1.0.87: py-2.5 → тач-таргет ~44px (HIG/Material) — на
+                // телефоне в шторке и на ПК в сайдбаре попадать пальцем
+                "mb-0.5 flex min-h-11 min-w-0 w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                 section === s.id ? "bg-emerald-50 text-emerald-700" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
               )}
             >

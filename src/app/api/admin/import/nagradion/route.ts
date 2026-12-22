@@ -23,7 +23,7 @@ import { assertSeasonInScope } from "@/lib/scope";
 import { fetchNagradionProtocol, NagradionError } from "@/lib/nagradion/client";
 import { parseNagradionMatch } from "@/lib/nagradion/parse";
 import { validateNagradionProtocol, NagradionValidationError } from "@/lib/nagradion/validate";
-import { applyNagradionProtocol, NagradionApplyError, suggestNagradionMerges, type NagradionApplyOptions } from "@/lib/nagradion/apply";
+import { applyNagradionProtocol, NagradionApplyError, NagradionTeamPickRequiredError, suggestNagradionMerges, type NagradionApplyOptions } from "@/lib/nagradion/apply";
 
 export async function POST(req: Request) {
   try {
@@ -69,9 +69,12 @@ export async function POST(req: Request) {
         {
           ok: false,
           error:
-            result.warnings.find((w) => w.code === "REOPEN_REQUIRED" || w.code === "BLOCKED")?.message ??
+            result.warnings.find((w) => w.code === "REOPEN_REQUIRED" || w.code === "BLOCKED" || w.code === "TEAM_PICK_REQUIRED")?.message ??
             "Импорт невозможен",
           result,
+          // v1.0.87: серая зона команд — план маппинга и в теле ошибки,
+          // чтобы панель открыла блок выбора без повторного dryRun
+          teamSuggestions: result.teamSuggestions,
         },
         { status: 422 }
       );
@@ -80,6 +83,11 @@ export async function POST(req: Request) {
   } catch (e) {
     if (e instanceof NagradionValidationError) {
       return Response.json({ ok: false, error: e.message }, { status: 422 });
+    }
+    if (e instanceof NagradionTeamPickRequiredError) {
+      // v1.0.87: серая зона похожести команд — панель сразу показывает
+      // блок маппинга с кандидатами, не требуя повторного dryRun
+      return Response.json({ ok: false, error: e.message, teamSuggestions: e.teamSuggestions }, { status: 422 });
     }
     if (e instanceof NagradionError || e instanceof NagradionApplyError) {
       return Response.json({ ok: false, error: e.message }, { status: 422 });

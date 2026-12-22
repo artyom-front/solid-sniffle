@@ -14,7 +14,7 @@ import { db } from "@/lib/db";
 import { requireRole, HttpError, type SessionUser } from "@/lib/auth";
 import { errorResponse } from "@/lib/http";
 import { audit } from "@/lib/engine/lifecycle";
-import { caseVariants } from "@/lib/text";
+import { caseVariants, normalizeTeamName, teamSimilarity } from "@/lib/text";
 
 /** Поиск кандидатов на слияние (для превью): персоны или команды */
 export async function GET(req: Request) {
@@ -54,6 +54,96 @@ export async function GET(req: Request) {
           },
         })),
       });
+    }
+
+    if (type === "team-duplicates") {
+      // v1.0.87 (feedback87 · «ФК Рубин» задублировался): сканер дублей
+      // команд. Две группы:
+      //  • exact — один и тот же нормализованный ключ («ФК «Рубин-
+      //    Ядринмолоко»» и «ФК Рубин-Ядринмолоко») — почти наверняка
+      //    дубль, сливаем смело;
+      //  • similar — похожесть 72%+ при РАЗНЫХ ключах («ФК Рубин» ↔
+      //    «ФК Рубин-Ядринмолоко»): может быть и дубль, и «Рубин-2» —
+      //    решает человек, показываем как «проверьте руками».
+      const teams = await db.team.findMany({
+        include: { club: { select: { name: true } } },
+        orderBy: { name: "asc" },
+      });
+      const brief = (t: (typeof teams)[number]) => ({
+        id: t.id,
+        name: t.name,
+        city: t.city,
+        clubName: t.club?.name ?? null,
+        links: {
+          matches: 0 as number, // посчитаем ниже одним проходом
+          registrations: 0 as number,
+          events: 0 as number,
+        },
+      });
+      const [homes, aways, regs, evts] = await Promise.all([
+        db.match.groupBy({ by: ["homeTeamId"], _count: { _all: true } }),
+        db.match.groupBy({ by: ["awayTeamId"], _count: { _all: true } }),
+        db.registration.groupBy({ by: ["teamId"], _count: { _all: true } }),
+        db.matchEvent.groupBy({ by: ["teamId"], _count: { _all: true } }),
+      ]);
+      const countOf = (rows: Record<string, unknown>[], field: string, key: string) =>
+        rows
+          .filter((r) => (r as Record<string, string | null>)[field] === key)
+          .reduce((acc, r) => acc + (r as { _count: { _all: number } })._count._all, 0);
+      const linksOf = (t: (typeof teams)[number]) => ({
+        matches:
+          countOf(homes as Record<string, unknown>[], "homeTeamId", t.id) +
+          countOf(aways as Record<string, unknown>[], "awayTeamId", t.id),
+        registrations: countOf(regs as Record<string, unknown>[], "teamId", t.id),
+        events: countOf(evts as Record<string, unknown>[], "teamId", t.id),
+      });
+
+      const exact = new Map<string, typeof teams>();
+      for (const t of teams) {
+        const k = normalizeTeamName(t.name);
+        if (!k) continue;
+        const cur = exact.get(k);
+        if (!cur) exact.set(k, [t]);
+        else cur.push(t);
+      }
+      const duplicates: {
+        kind: "exact" | "similar";
+        score: number;
+        a: ReturnType<typeof brief>;
+        b: ReturnType<typeof brief>;
+      }[] = [];
+      for (const group of exact.values()) {
+        for (let i = 1; i < group.length; i++) {
+          duplicates.push({
+            kind: "exact",
+            score: 1,
+            a: { ...brief(group[0]), links: linksOf(group[0]) },
+            b: { ...brief(group[i]), links: linksOf(group[i]) },
+          });
+        }
+      }
+      // похожесть: только если команд не слишком много (n², каждая — LCS)
+      if (teams.length <= 1200) {
+        for (let i = 0; i < teams.length; i++) {
+          for (let j = i + 1; j < teams.length; j++) {
+            const ka = normalizeTeamName(teams[i].name);
+            const kb = normalizeTeamName(teams[j].name);
+            if (!ka || !kb || ka === kb) continue; // уже в exact
+            const score = teamSimilarity(teams[i].name, teams[j].name);
+            if (score >= 0.72) {
+              duplicates.push({
+                kind: "similar",
+                score: Math.round(score * 100) / 100,
+                a: { ...brief(teams[i]), links: linksOf(teams[i]) },
+                b: { ...brief(teams[j]), links: linksOf(teams[j]) },
+              });
+            }
+          }
+        }
+      }
+      // exact — важнее похожих; внутри — по убыванию похожести
+      duplicates.sort((x, y) => (x.kind === y.kind ? y.score - x.score : x.kind === "exact" ? -1 : 1));
+      return Response.json({ duplicates: duplicates.slice(0, 100), total: duplicates.length });
     }
 
     // v1.0.49 · поиск на сервере (по вариантам регистра — грабля locale-C):

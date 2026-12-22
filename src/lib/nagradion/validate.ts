@@ -18,7 +18,9 @@ import {
   NAGRADION_REFEREE_ROLE_CODES,
   NEW_PERSON_PICK,
   NEW_PERSON_ROLELESS,
+  NEW_TEAM_PICK,
   personPickKey,
+  teamPickKey,
   type NagradionMatchEvent,
   type NagradionPlayer,
   type NagradionProtocol,
@@ -230,6 +232,29 @@ function personRoleCodes(raw: unknown, knownKeys: Set<string>): Record<string, s
 }
 
 /**
+ * v1.0.87 (feedback87): выбор команды из превью (серая зона похожести).
+ * Ключ — нормализованное название команды протокола (teamPickKey),
+ * значение — id существующей команды либо NEW_TEAM_PICK («создать
+ * новую»). Как и personPicks: ключ без команды в протоколе отбрасывается
+ * молча, кривое значение — ошибка.
+ */
+function teamPicks(raw: unknown, knownKeys: Set<string>): Record<string, string> {
+  if (raw == null) return {};
+  if (!isDictRaw(raw)) bad("выбор команд: ожидается объект");
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw).slice(0, LIMITS.picks)) {
+    const key = teamPickKey(k);
+    if (!key || !knownKeys.has(key)) continue;
+    if (typeof v !== "string") bad(`выбор команды для «${k}»: ожидалась строка`);
+    const val = v.trim();
+    if (val === NEW_TEAM_PICK) out[key] = val;
+    else if (/^[A-Za-z0-9_-]{1,64}$/.test(val)) out[key] = val;
+    else bad(`выбор команды для «${k}»: неизвестное значение`);
+  }
+  return out;
+}
+
+/**
  * Перепроверить и пересобрать протокол, присланный клиентом (после
  * редактирования в превью). Бросает NagradionValidationError с понятным
  * текстом; на выходе — безопасный NagradionProtocol.
@@ -285,6 +310,9 @@ export function validateNagradionProtocol(input: unknown, url: string): Nagradio
   for (const r of referees) addName(r.fullName);
   const picks = personPicks(d.personPicks, names);
   const roleCodes = personRoleCodes(d.personRoleCodes, names);
+  // v1.0.87: допустимые ключи выбора команд — обе стороны протокола
+  const teamKeys = new Set([teamPickKey(home.name), teamPickKey(away.name)].filter(Boolean));
+  const tPicks = teamPicks(d.teamPicks, teamKeys);
 
   return {
     matchId: int(d.matchId, "id матча", 0, 100_000_000) ?? 0,
@@ -309,5 +337,6 @@ export function validateNagradionProtocol(input: unknown, url: string): Nagradio
     warnings,
     ...(Object.keys(picks).length > 0 ? { personPicks: picks } : {}),
     ...(Object.keys(roleCodes).length > 0 ? { personRoleCodes: roleCodes } : {}),
+    ...(Object.keys(tPicks).length > 0 ? { teamPicks: tPicks } : {}),
   };
 }

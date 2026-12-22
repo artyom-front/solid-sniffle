@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { Ban, CalendarPlus, ArrowRightLeft, GitMerge, ScrollText, Save, Trash2, Plus, Clock } from "lucide-react";
+import { Ban, CalendarPlus, ArrowRightLeft, GitMerge, ScrollText, Save, Trash2, Plus, Clock, SearchCheck, ArrowLeftRight } from "lucide-react";
 import { apiPost, useFetch, fmtDate } from "./hooks";
 import { SOURCE_LABELS } from "./types";
 import { cn } from "@/lib/utils";
@@ -464,14 +464,47 @@ interface MergeTeamData {
   teams: { id: string; name: string; clubName: string | null; links: { matches: number; registrations: number; events: number } }[];
 }
 
+/** v1.0.87: ответ сканера дублей команд (api/admin/merge?type=team-duplicates) */
+interface TeamDupesData {
+  duplicates: {
+    kind: "exact" | "similar";
+    score: number;
+    a: { id: string; name: string; city: string | null; clubName: string | null; links: { matches: number; registrations: number; events: number } };
+    b: { id: string; name: string; city: string | null; clubName: string | null; links: { matches: number; registrations: number; events: number } };
+  }[];
+  total: number;
+}
+
 export function MergePanel({ bump }: { bump: () => void }) {
   const [mode, setMode] = useState<"persons" | "teams">("persons");
   const [query, setQuery] = useState("");
   const { data: personsData } = useFetch<MergePersonData>(mode === "persons" ? `/api/admin/merge?q=${encodeURIComponent(query)}` : null);
   const { data: teamsData } = useFetch<MergeTeamData>(mode === "teams" ? `/api/admin/merge?type=team&q=${encodeURIComponent(query)}` : null);
+  // v1.0.87 (feedback87): сканер дублей — «ФК Рубин» × «ФК Рубин-Ядринмолоко»
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanV, setScanV] = useState(0);
+  const { data: dupesData } = useFetch<TeamDupesData>(mode === "teams" && scanOpen ? "/api/admin/merge?type=team-duplicates" : null, scanV);
+  const [flipped, setFlipped] = useState<Set<string>>(new Set());
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
   const [busy, setBusy] = useState(false);
+
+  /** Слить пару из сканера: жертва (меньше истории) → правопреемник (больше истории) */
+  const mergePair = async (a: TeamDupesData["duplicates"][number]["a"], b: TeamDupesData["duplicates"][number]["b"], flip: boolean) => {
+    const victim = flip ? b : a;
+    const keeper = flip ? a : b;
+    if (!confirm(
+      `Объединить команды?\n\n«${victim.name}» будет удалена, вся её история (${victim.links.matches} матчей, ${victim.links.registrations} заявок) перейдёт команде «${keeper.name}».`
+    )) return;
+    setBusy(true);
+    const res = await apiPost<{ transferred: Record<string, number> }>("/api/admin/merge", { fromId: victim.id, toId: keeper.id, type: "team" });
+    setBusy(false);
+    if (!res.ok) return toast.error(res.error, { duration: 8000 });
+    const t = res.data?.transferred;
+    toast.success(`Команды объединены: «${keeper.name}» получила ${t?.matches ?? 0} матчей, ${t?.registrations ?? 0} заявок`);
+    setScanV((v) => v + 1); // пересканировать после слияния
+    bump();
+  };
 
   const from = mode === "persons"
     ? personsData?.persons.find((p) => p.id === fromId)
@@ -572,6 +605,87 @@ export function MergePanel({ bump }: { bump: () => void }) {
                 выберите старую команду (источник, будет удалена) и новую (цель, останется и получит всю историю — матчи, заявки, события протоколов).
                 Команды, игравшие друг против друга, объединять нельзя.
               </p>
+
+              {/* v1.0.87 (feedback87 · «ФК Рубин» задублировался): сканер
+                  дублей — находит пары по нормализованному названию
+                  (практически гарантированный дубль) и по похожести
+                  72%+ («проверьте руками»), слияние в один клик */}
+              <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 text-sm font-bold text-amber-900">
+                      <SearchCheck className="h-4 w-4 shrink-0" /> Найти дубликаты команд
+                    </p>
+                    <p className="mt-0.5 text-xs leading-snug text-amber-700">
+                      Одно название в разных написаниях — почти наверняка дубль; похожие названия (72%+) — проверьте глазами.
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 border-amber-300 bg-white text-amber-800 hover:bg-amber-100"
+                    onClick={() => { setScanOpen(true); setScanV((v) => v + 1); }}
+                    disabled={busy}
+                  >
+                    Проверить базу
+                  </Button>
+                </div>
+                {mode === "teams" && scanOpen && (
+                  <div className="mt-3 space-y-2">
+                    {!dupesData && <p className="py-2 text-center text-sm text-zinc-400">Сканирование…</p>}
+                    {dupesData && dupesData.duplicates.length === 0 && (
+                      <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">Дублей не найдено — база чистая ✓</p>
+                    )}
+                    {dupesData?.duplicates.map((d, i) => {
+                      const pairKey = `${d.a.id}-${d.b.id}`;
+                      const flip = flipped.has(pairKey);
+                      const victim = flip ? d.b : d.a;
+                      const keeper = flip ? d.a : d.b;
+                      return (
+                        <div key={pairKey} className="rounded-xl border border-zinc-200 bg-white p-3">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="outline" className={cn("text-[10px]", d.kind === "exact" ? "border-red-200 bg-red-50 text-red-700" : "border-amber-200 bg-amber-50 text-amber-800")}>
+                              {d.kind === "exact" ? "одно название" : `похожесть ${Math.round(d.score * 100)}%`}
+                            </Badge>
+                            <span className="min-w-0 text-sm font-semibold text-zinc-800">«{d.a.name}»</span>
+                            <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                            <span className="min-w-0 text-sm font-semibold text-zinc-800">«{d.b.name}»</span>
+                          </div>
+                          <p className="mt-1 text-xs text-zinc-500">
+                            Матчи: {d.a.links.matches} / {d.b.links.matches} · заявки: {d.a.links.registrations} / {d.b.links.registrations}
+                            {d.kind === "similar" && " — похожие названия могут быть и РАЗНЫМИ командами («Рубин» и «Рубин-2»): сверьте город и историю"}
+                          </p>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <span className="text-xs text-zinc-500">
+                              Слить: <b className="text-red-600">«{victim.name}»</b> → <b className="text-emerald-700">«{keeper.name}»</b>
+                            </span>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 px-2 text-xs text-zinc-500 hover:text-zinc-800"
+                              onClick={() => setFlipped((s) => { const n = new Set(s); if (n.has(pairKey)) n.delete(pairKey); else n.add(pairKey); return n; })}
+                            >
+                              поменять направление
+                            </Button>
+                            <Button
+                              size="sm"
+                              className="ml-auto h-9 bg-emerald-600 hover:bg-emerald-700"
+                              disabled={busy}
+                              onClick={() => mergePair(d.a, d.b, flip)}
+                            >
+                              <GitMerge className="mr-1 h-3.5 w-3.5" /> Слить
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {dupesData && dupesData.total > dupesData.duplicates.length && (
+                      <p className="text-xs text-zinc-400">Показаны первые {dupesData.duplicates.length} из {dupesData.total} — сливайте сверху вниз</p>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск по названию команды..." className="max-w-sm bg-white" />
               <div className="grid gap-3 md:grid-cols-2">
                 {([["Старая команда (будет удалена)", fromId, setFromId, fromTeam], ["Правопреемник (получит историю)", toId, setToId, toTeam]] as const).map(([label, value, setter, preview]) => (

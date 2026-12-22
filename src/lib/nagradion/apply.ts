@@ -54,14 +54,17 @@ import {
   NAGRADION_STAFF_ROLE_MAP,
   NEW_PERSON_PICK,
   NEW_PERSON_ROLELESS,
+  NEW_TEAM_PICK,
   personPickKey,
+  teamPickKey,
   type NagradionMergeCandidate,
   type NagradionMergeSuggestion,
   type NagradionMatchEvent,
   type NagradionProtocol,
+  type NagradionTeamMapping,
 } from "./types";
 import { splitFullName } from "./parse";
-import { caseVariants, teamSimilarity, TEAM_SIMILARITY_THRESHOLD } from "@/lib/text";
+import { caseVariants, teamSimilarity, normalizeTeamName, TEAM_SIMILARITY_THRESHOLD, TEAM_AUTO_LINK_THRESHOLD } from "@/lib/text";
 import { hasRefereeCorpsRole, normalizeRoles } from "@/lib/roles";
 
 type Tx = PrismaTypes.TransactionClient;
@@ -106,6 +109,14 @@ export interface NagradionApplyResult {
   /** Тёзки для сравнения: 2+ персоны с тем же ФИО — выбор профиля или Merge в панели */
   mergeSuggestions: NagradionMergeSuggestion[];
   /**
+   * v1.0.87 (feedback87): план по КОМАНДАМ — что импорт сделал (или
+   * сделает в dryRun) с каждой стороной матча: точное совпадение /
+   * другое написание / авто-связь / выбор админа / новая команда /
+   * «нужно решение» (похожая есть, но без подтверждения человека
+   * импорт не подменяет — панель показывает выбор).
+   */
+  teamSuggestions: { home: NagradionTeamMapping | null; away: NagradionTeamMapping | null };
+  /**
    * Профили, применённые по выбору из формы (v1.0.65). Для «создать
    * профиль» — id созданной персоны: панель подставляет его в выбор, чтобы
    * повторный импорт не создавал ещё один дубль.
@@ -115,6 +126,20 @@ export interface NagradionApplyResult {
 
 /** Блокирующая ошибка импорта (→ HTTP 422 с собранным отчётом) */
 export class NagradionApplyError extends Error {}
+
+/**
+ * v1.0.87: команда из «серой зоны» похожести (72–85%) — без решения
+ * человека импорт не подменяет команду и не создаёт дубль. Панель
+ * ловит ошибку, показывает кандидатов и отправляет teamPicks.
+ */
+export class NagradionTeamPickRequiredError extends NagradionApplyError {
+  constructor(
+    message: string,
+    public teamSuggestions: { home: NagradionTeamMapping | null; away: NagradionTeamMapping | null }
+  ) {
+    super(message);
+  }
+}
 
 /** Матч завершён: панель предлагает «вернуть в работу и повторить импорт» */
 export class NagradionReopenRequiredError extends NagradionApplyError {}
@@ -352,6 +377,7 @@ export async function applyNagradionProtocol(
     transferred: 0,
     mergeSuggestions: [],
     picked: [],
+    teamSuggestions: { home: null, away: null },
   };
   const warn = (code: string, message: string) => {
     if (!r.warnings.some((w) => w.code === code && w.message === message)) r.warnings.push({ code, message });
@@ -477,9 +503,27 @@ async function runApply(
         }
 
         // ---------- 3. Команды ----------
-        const ensureTeam = async (name: string, city?: string): Promise<string> => {
-          // v1.0.66: варианты регистра вместо insensitive — на коллации C
-          // он не работает для кириллицы («Спартак» дублировался бы)
+        // v1.0.87 (feedback87 · «ФК Рубин» задублировался): мэтчинг команд
+        // в ТРИ ступени, дубль не создаётся молча:
+        //  1) точное совпадение названия (варианты регистра — как раньше);
+        //  2) точное совпадение по НОРМАЛИЗОВАННОМУ ключу (normalizeTeamName):
+        //     «ФК «Рубин-Ядринмолоко»» (Наградион) = «ФК Рубин-Ядринмолоко»
+        //     (база) — кавычки/дефисы/«ё» больше не рождают дубль;
+        //  3) нечёткое: ≥ 0.85 — авто-связь с предупреждением;
+        //     0.72–0.85 — «серая зона», метрика не отличает «Рубин» от
+        //     «Рубин-2»: решает ЧЕЛОВЕК в превью (teamPicks), без выбора
+        //     импорт останавливается с понятной ошибкой (dryRun — план
+        //     «будет создана новая» + список похожих).
+        const teamMapping: { home: NagradionTeamMapping | null; away: NagradionTeamMapping | null } = { home: null, away: null };
+        const ensureTeam = async (name: string, city: string | undefined, side: "home" | "away"): Promise<string> => {
+          const mapping: NagradionTeamMapping = { incoming: name, resolved: "created", candidates: [] };
+          teamMapping[side] = mapping;
+          const finish = (id: string, status: "created" | "updated" | "exists", message?: string) => {
+            r.actions.push({ kind: "team", name, status, message });
+            return id;
+          };
+          // 1) точное совпадение по написанию (варианты регистра; на
+          // коллации C insensitive не работает для кириллицы — v1.0.66)
           const found = await tx.team.findMany({
             where: { OR: caseVariants(name).map((v) => ({ name: v })) },
           });
@@ -487,10 +531,15 @@ async function runApply(
             const sameCity = city ? found.find((t) => t.city?.toLowerCase() === city.toLowerCase()) : undefined;
             const pick = sameCity ?? found[0];
             warn("TEAM_NAME_AMBIGUOUS", `Команда «${name}»: в базе ${found.length} однофамильцев — взят первый совпадающий по городу`);
-            r.actions.push({ kind: "team", name: pick.name, status: "exists", message: `однофамильцев: ${found.length}` });
-            return pick.id;
+            mapping.resolved = "exact";
+            mapping.teamId = pick.id;
+            mapping.teamName = pick.name;
+            return finish(pick.id, "exists", `однофамильцев: ${found.length}`);
           }
           if (found.length === 1) {
+            mapping.resolved = "exact";
+            mapping.teamId = found[0].id;
+            mapping.teamName = found[0].name;
             if (city && !found[0].city) {
               await tx.team.update({ where: { id: found[0].id }, data: { city } });
               r.actions.push({ kind: "team", name: found[0].name, status: "updated", message: "дописан город" });
@@ -499,41 +548,109 @@ async function runApply(
             }
             return found[0].id;
           }
-          // v1.0.86 (feedback86 №4): точного совпадения нет — НЕ создаём
-          // дубль сразу, а ищем ПОХОЖУЮ команду по всей базе: Наградион
-          // часто пишет одну и ту же команду по-разному («СШ по
-          // футболу-2008» → «СШ - 2008/Каратаева»). Порог — в lib/text.ts,
-          // совпадение подкреплено юнит-тестами и НЕ молчит: в отчёт идёт
-          // предупреждение, чтобы админ видел подмену и проверил её.
+          // 2) все команды одним запросом: карта нормализованных ключей +
+          //    fuzzy-кандидаты (для серой зоны и превью)
           const allTeams = await tx.team.findMany({ select: { id: true, name: true, city: true } });
-          let best: { id: string; name: string; score: number } | null = null;
+          const key = teamPickKey(name);
+          const byKey = new Map<string, { id: string; name: string; city: string | null }>();
           for (const t of allTeams) {
-            const score = teamSimilarity(name, t.name);
-            if (score >= TEAM_SIMILARITY_THRESHOLD && (!best || score > best.score)) {
-              best = { id: t.id, name: t.name, score };
+            const k = teamPickKey(t.name);
+            if (!byKey.has(k)) byKey.set(k, t);
+          }
+          const variant = key ? byKey.get(key) : undefined;
+          if (variant) {
+            warn(
+              "TEAM_NAME_VARIANT_MATCHED",
+              `Команда «${name}»: в базе есть «${variant.name}» — то же название в другом написании. Матч привязан к существующей команде, дубль не создан`
+            );
+            mapping.resolved = "variant";
+            mapping.teamId = variant.id;
+            mapping.teamName = variant.name;
+            if (city && !variant.city) await tx.team.update({ where: { id: variant.id }, data: { city } });
+            return finish(variant.id, "exists", `другое написание «${variant.name}» — дубль не создан`);
+          }
+          const scored = allTeams
+            .map((t) => ({ t, score: teamSimilarity(name, t.name) }))
+            .filter((s) => s.score >= TEAM_SIMILARITY_THRESHOLD)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 5);
+          mapping.candidates = scored.map(({ t, score }) => ({ id: t.id, name: t.name, city: t.city, score: Math.round(score * 100) / 100 }));
+          const best = scored[0];
+          // 3а) выбор администратора из превью — высший приоритет
+          const pick = key ? protocol.teamPicks?.[key] : undefined;
+          if (pick === NEW_TEAM_PICK) {
+            if (!o.createMissingTeams) {
+              throw new NagradionApplyError(`Команда «${name}» не найдена — включите создание команд или выберите существующую в превью`);
+            }
+            const created = await tx.team.create({ data: { name, city: city ?? null } });
+            return finish(created.id, "created", "по выбору в превью — новая команда");
+          }
+          if (pick) {
+            const t = allTeams.find((x) => x.id === pick);
+            if (t) {
+              mapping.resolved = "picked";
+              mapping.teamId = t.id;
+              mapping.teamName = t.name;
+              if (city && !t.city) await tx.team.update({ where: { id: t.id }, data: { city } });
+              return finish(t.id, "exists", "по выбору в превью");
             }
           }
-          if (best) {
+          // 3б) авто-связь только при ВЫСОКОЙ уверенности (≥ 0.85)
+          if (best && best.score >= TEAM_AUTO_LINK_THRESHOLD) {
             warn(
               "TEAM_FUZZY_MATCHED",
-              `Команда «${name}» в базе не найдена точно — сопоставлена с похожей «${best.name}» (${Math.round(best.score * 100)}% совпадения). Если это ДРУГАЯ команда — переименуйте строку в форме и повторите импорт`
+              `Команда «${name}» в базе не найдена точно — сопоставлена с похожей «${best.t.name}» (${Math.round(best.score * 100)}% совпадения). Если это ДРУГАЯ команда — переименуйте строку в форме и повторите импорт`
             );
+            mapping.resolved = "auto";
+            mapping.teamId = best.t.id;
+            mapping.teamName = best.t.name;
+            mapping.score = Math.round(best.score * 100) / 100;
             if (city) {
-              const cur = await tx.team.findUnique({ where: { id: best.id }, select: { city: true } });
-              if (!cur?.city) await tx.team.update({ where: { id: best.id }, data: { city } });
+              const cur = await tx.team.findUnique({ where: { id: best.t.id }, select: { city: true } });
+              if (!cur?.city) await tx.team.update({ where: { id: best.t.id }, data: { city } });
             }
-            r.actions.push({ kind: "team", name: best.name, status: "exists", message: `нечёткое совпадение ${Math.round(best.score * 100)}% (вместо «${name}»)` });
-            return best.id;
+            r.actions.push({ kind: "team", name: best.t.name, status: "exists", message: `нечёткое совпадение ${Math.round(best.score * 100)}% (вместо «${name}»)` });
+            return best.t.id;
           }
+          // 3в) серая зона 0.72–0.85: без решения человека не подменяем.
+          if (best && best.score >= TEAM_SIMILARITY_THRESHOLD) {
+            mapping.resolved = "review";
+            const pct = Math.round(best.score * 100);
+            if (dryRun) {
+              // превью: план «будет создана новая» + кандидаты в отчёт
+              if (!o.createMissingTeams) {
+                throw new NagradionApplyError(`Команда «${name}» не найдена точно — включите создание команд или выберите существующую в превью`);
+              }
+              warn(
+                "TEAM_REVIEW_REQUIRED",
+                `Команда «${name}» похожа на «${best.t.name}» (${pct}%) — уверенности для автосвязи мало. Ниже в превью выберите: связать с существующей или создать новую; без выбора будет создана новая «${name}»`
+              );
+              const created = await tx.team.create({ data: { name, city: city ?? null } });
+              return finish(created.id, "created", `превью: похожа на «${best.t.name}» (${pct}%) — сверьте маппинг ниже`);
+            }
+            throw new NagradionTeamPickRequiredError(
+              `Команда «${name}» похожа на «${best.t.name}» (${pct}%), но совпадения недостаточно для автоматической привязки. В превью импорта выберите: «связать с существующей командой» или «создать новую», затем повторите импорт`,
+              teamMapping
+            );
+          }
+          // 3г) непохожа ни на что — новая команда
           if (!o.createMissingTeams) {
             throw new NagradionApplyError(`Команда «${name}» не найдена — включите создание команд или заведите её вручную`);
           }
           const created = await tx.team.create({ data: { name, city: city ?? null } });
-          r.actions.push({ kind: "team", name: created.name, status: "created" });
-          return created.id;
+          return finish(created.id, "created");
         };
-        const homeTeamId = await ensureTeam(protocol.teams.home.name, protocol.teams.home.city);
-        const awayTeamId = await ensureTeam(protocol.teams.away.name, protocol.teams.away.city);
+        const homeTeamId = await ensureTeam(protocol.teams.home.name, protocol.teams.home.city, "home");
+        const awayTeamId = await ensureTeam(protocol.teams.away.name, protocol.teams.away.city, "away");
+        // обе стороны не могут быть одной командой — иначе таблица лиги
+        // и статистика ломаются (дубль «Рубин»×«Рубин-Ядринмолоко»)
+        if (homeTeamId === awayTeamId) {
+          throw new NagradionApplyError(
+            `Хозяева и гости сопоставлены ОДНОЙ команде («${protocol.teams.home.name}» и «${protocol.teams.away.name}» → «${teamMapping.home?.teamName ?? "?"}»). Проверьте маппинг команд в превью`
+          );
+        }
+        // v1.0.87: план по командам — панель рендерит блок маппинга
+        r.teamSuggestions = teamMapping;
 
         // ---------- 4. Матч: найти по командам + (тур | дата ±36ч) ----------
         let kickoff = protocol.kickoff ? new Date(protocol.kickoff) : null;
@@ -1036,6 +1153,14 @@ async function runApply(
       // панель показывает кнопку «Вернуть матч в работу и повторить импорт»
       r.ok = false;
       r.warnings.push({ code: "REOPEN_REQUIRED", message: e.message });
+      return r;
+    }
+    if (e instanceof NagradionTeamPickRequiredError) {
+      // v1.0.87: серая зона команд — ошибка ДО возвращается с планом
+      // маппинга: панель сразу рендерит блок выбора (связать/создать)
+      r.ok = false;
+      r.warnings.push({ code: "TEAM_PICK_REQUIRED", message: e.message });
+      r.teamSuggestions = e.teamSuggestions;
       return r;
     }
     if (e instanceof NagradionApplyError) {

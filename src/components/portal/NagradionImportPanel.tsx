@@ -39,11 +39,11 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { Globe, Loader2, Play, ClipboardCheck, AlertTriangle, CheckCircle2, RotateCcw, GitMerge, X, Plus, UserRound, UserCheck, ShieldCheck } from "lucide-react";
+import { Globe, Loader2, Play, ClipboardCheck, AlertTriangle, CheckCircle2, RotateCcw, GitMerge, X, Plus, UserRound, UserCheck, ShieldCheck, ShieldAlert } from "lucide-react";
 import { apiPost, useFetch } from "./hooks";
 import type { OverviewDTO } from "./types";
-import type { NagradionProtocol, NagradionMergeSuggestion, NagradionMergeCandidate } from "@/lib/nagradion/types";
-import { NAGRADION_EVENT_ICON_MAP, NAGRADION_STAFF_ROLE_MAP, NAGRADION_REFEREE_ROLE_MAP, NEW_PERSON_PICK, NEW_PERSON_ROLELESS, personPickKey, mergeGroupsConflict } from "@/lib/nagradion/types";
+import type { NagradionProtocol, NagradionMergeSuggestion, NagradionMergeCandidate, NagradionTeamMapping } from "@/lib/nagradion/types";
+import { NAGRADION_EVENT_ICON_MAP, NAGRADION_STAFF_ROLE_MAP, NAGRADION_REFEREE_ROLE_MAP, NEW_PERSON_PICK, NEW_PERSON_ROLELESS, NEW_TEAM_PICK, personPickKey, teamPickKey, mergeGroupsConflict } from "@/lib/nagradion/types";
 import { STAFF_ROLE_OPTIONS } from "@/lib/registration-roles";
 import { hasRefereeCorpsRole } from "@/lib/roles";
 import { SYSTEM_ROLES } from "@/lib/roles";
@@ -70,6 +70,8 @@ interface NagradionResult {
   mergeSuggestions: NagradionMergeSuggestion[];
   /** профили, применённые по выбору из формы (для «создать профиль» — id новой персоны) */
   picked?: { key: string; personId: string; name: string; created: boolean }[];
+  /** v1.0.87: план по командам — что импорт сделал/сделает с каждой стороной */
+  teamSuggestions?: { home: NagradionTeamMapping | null; away: NagradionTeamMapping | null };
 }
 
 interface FetchResponse {
@@ -83,6 +85,8 @@ interface ApplyResponse {
   ok: boolean;
   error?: string;
   result?: NagradionResult;
+  /** v1.0.87: серая зона похожести команд — кандидаты для блока маппинга */
+  teamSuggestions?: { home: NagradionTeamMapping | null; away: NagradionTeamMapping | null };
 }
 
 const STATUS_STYLES: Record<ImportAction["status"], string> = {
@@ -198,6 +202,11 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
   const [protocol, setProtocol] = useState<NagradionProtocol | null>(null);
   const [result, setResult] = useState<NagradionResult | null>(null);
   const [blockError, setBlockError] = useState("");
+  /** v1.0.87 (feedback87 · «ФК Рубин» задублировался): план маппинга
+   *  команд — чем импорт связывает каждую сторону (точное название /
+   *  другое написание / авто-похожесть / выбор админа / новая), для
+   *  «серой зоны» 72–85% — кандидаты на подтверждение человеком */
+  const [teamSuggestions, setTeamSuggestions] = useState<{ home: NagradionTeamMapping | null; away: NagradionTeamMapping | null } | null>(null);
   // тёзки: группы кандидатов по ФИО (после загрузки и после каждой записи)
   const [suggestions, setSuggestions] = useState<NagradionMergeSuggestion[]>([]);
   const [mergeErrors, setMergeErrors] = useState<Record<string, string>>({});
@@ -238,6 +247,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
     setProtocol(res.data.protocol);
     setParsedStadium({ ...res.data.protocol.stadium });
     setResult(null);
+    setTeamSuggestions(null);
     setSuggestions(res.data.suggestions ?? []);
     setMergeErrors({});
     setMergedNames([]);
@@ -274,6 +284,27 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
   };
   const stadiumExact = !!protocol?.stadium.name && stadiums.some((s) => normStadium(s) === normStadium(protocol.stadium));
 
+  // ---------- v1.0.87: маппинг команд (серая зона похожести) ----------
+  /** Текущий выбор для команды стороны матча: id существующей | NEW_TEAM_PICK | undefined */
+  const teamPickOf = (side: "home" | "away"): string | undefined => {
+    const name = protocol?.teams[side].name;
+    if (!name) return undefined;
+    const key = teamPickKey(name);
+    return key ? protocol?.teamPicks?.[key] : undefined;
+  };
+  /** Выбор человека: «связать с существующей» (id) или «создать новую».
+   *  Уезжает в protocol.teamPicks → apply.ts (серая зона без выбора не пишет) */
+  const setTeamPick = (side: "home" | "away", value: string) => {
+    const name = protocol?.teams[side].name;
+    if (!name) return;
+    const key = teamPickKey(name);
+    if (!key) return;
+    patch((p) => {
+      if (!p.teamPicks) p.teamPicks = {};
+      p.teamPicks[key] = value;
+    });
+  };
+
   // ---------- Шаг 3: применить (правленый) протокол ----------
   const apply = async (dryRun: boolean, reopen = false) => {
     if (!protocol) return;
@@ -295,12 +326,17 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
     if (!res.ok) {
       const r = res.data?.result;
       if (r) setResult(r);
+      // v1.0.87: серая зона команд — панель сразу показывает блок
+      // маппинга с кандидатами (не нужен повторный «проверить без записи»)
+      const ts = res.data?.teamSuggestions ?? r?.teamSuggestions;
+      if (ts && (ts.home || ts.away)) setTeamSuggestions(ts);
       setBlockError(res.error ?? "Импорт не удался");
       toast.error(res.error ?? "Импорт не удался");
       return;
     }
     const r = res.data?.result ?? null;
     setResult(r);
+    if (r?.teamSuggestions) setTeamSuggestions(r.teamSuggestions);
     // тёзки, оставшиеся неразрешёнными, — в блок «Тёзки» (группы из загрузки
     // сохраняются: выбор профиля в строках продолжают быть видны)
     if (r) setSuggestions((prev) => unionSuggestions(prev, r.mergeSuggestions));
@@ -321,6 +357,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
         setImportedSummary(r);
         setProtocol(null);
         setResult(null);
+        setTeamSuggestions(null);
         setSuggestions([]);
         setMergeErrors({});
         setMergedNames([]);
@@ -880,6 +917,73 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
               </label>
             </div>
           </div>
+
+          {/* v1.0.87 (feedback87 · «ФК Рубин» задублировался): сверка
+              команд с базой ДО записи. Импорт не создаёт дубли молча:
+              другое написание того же названия привяжется к существующей
+              команде, а «похожая, но не идентичная» (72–85%) требует
+              подтверждения человека — связать или создать новую */}
+          {teamSuggestions && (["home", "away"] as const).some((s) => teamSuggestions[s]) && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 sm:p-4">
+              <p className="flex items-center gap-2 text-sm font-bold text-amber-800">
+                <ShieldAlert className="h-4 w-4 shrink-0" /> Команды: сверка с базой перед записью
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-amber-700">
+                Если название из Наградиона написано иначе, чем в базе, — команда привяжется к существующей,
+                дубль не создастся. Если найдена похожая (но не идентичная) команда — подтвердите: это она или новая.
+              </p>
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                {(["home", "away"] as const).map((side) => {
+                  const m = teamSuggestions[side];
+                  if (!m) return null;
+                  const sideLabel = side === "home" ? "хозяева" : "гости";
+                  const pick = teamPickOf(side);
+                  const pct = m.score != null ? Math.round(m.score * 100) : null;
+                  const status =
+                    pick !== undefined
+                      ? { cls: "border-emerald-200 bg-emerald-50 text-emerald-700", text: pick === NEW_TEAM_PICK ? "по вашему выбору — будет создана новая команда" : "связана с существующей по вашему выбору" }
+                      : m.resolved === "exact"
+                        ? { cls: "border-emerald-200 bg-emerald-50 text-emerald-700", text: "найдена по точному названию — будет привязана" }
+                        : m.resolved === "variant"
+                          ? { cls: "border-emerald-200 bg-emerald-50 text-emerald-700", text: "то же название в другом написании — привяжется к существующей, дубль не создастся" }
+                          : m.resolved === "auto"
+                            ? { cls: "border-amber-200 bg-white text-amber-800", text: `свяжется автоматически: похожесть ${pct ?? "?"}% — можно поменять выбор` }
+                            : m.resolved === "picked"
+                              ? { cls: "border-emerald-200 bg-emerald-50 text-emerald-700", text: "связана по вашему выбору" }
+                              : m.resolved === "review"
+                                ? { cls: "border-amber-300 bg-white text-amber-900", text: "похожая команда найдена — подтвердите связку или создайте новую" }
+                                : { cls: "border-zinc-200 bg-white text-zinc-500", text: "в базе похожей нет — будет создана новая команда" };
+                  const showSelect = pick !== undefined || m.resolved === "auto" || m.resolved === "review";
+                  const selectValue = pick ?? (m.resolved === "auto" ? m.teamId ?? "" : "");
+                  return (
+                    <div key={side} className={`rounded-xl border p-3 ${status.cls}`}>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <Badge variant="outline" className="text-[10px]">{sideLabel}</Badge>
+                        <span className="min-w-0 truncate text-sm font-semibold">«{m.incoming}»</span>
+                      </div>
+                      <p className="mt-1 text-xs leading-snug">{status.text}</p>
+                      {showSelect && (
+                        <select
+                          className="mt-2 h-10 w-full rounded-lg border border-zinc-200 bg-white px-2 text-sm text-zinc-800"
+                          value={selectValue}
+                          onChange={(e) => setTeamPick(side, e.target.value)}
+                          aria-label={`Команда для «${m.incoming}»`}
+                        >
+                          <option value="" disabled={m.resolved === "review"}>— выберите команду —</option>
+                          {m.candidates.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}{c.city ? `, ${c.city}` : ""} — похожесть {Math.round(c.score * 100)}%
+                            </option>
+                          ))}
+                          <option value={NEW_TEAM_PICK}>создать новую: «{m.incoming}»</option>
+                        </select>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Команды: составы + штаб — свёрнуты (v1.0.66: компактная
               раскладка, feedback66 «слишком растянута информация»);

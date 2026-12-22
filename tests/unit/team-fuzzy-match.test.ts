@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { normalizeTeamName, teamSimilarity, TEAM_SIMILARITY_THRESHOLD } from "@/lib/text";
+import { normalizeTeamName, teamSimilarity, TEAM_SIMILARITY_THRESHOLD, TEAM_AUTO_LINK_THRESHOLD } from "@/lib/text";
+import { teamPickKey, NEW_TEAM_PICK } from "@/lib/nagradion/types";
 
 // v1.0.86 (feedback86 №4): нечёткое сопоставление команд при импорте с
 // Наградиона. Кейс владельца: в базе «СШ по футболу-2008», протокол
@@ -61,5 +62,45 @@ describe("teamSimilarity — кейс владельца и порог", () => {
 
   test("«ДЮСШ №2» не путается со «СШ по футболу-2008»", () => {
     expect(teamSimilarity("СШ по футболу-2008", "ДЮСШ №2")).toBeLessThan(TEAM_SIMILARITY_THRESHOLD);
+  });
+});
+
+// v1.0.87 (feedback87): инцидент «ФК Рубин» задублировался — импорт
+// создал дубль «ФК Рубин-Ядринмолоко» и новую «ФК Рубин». Правила:
+//  • то же название в ЛЮБОМ написании — один и тот же нормализованный
+//    ключ → вариантный мэтч, дубль невозможен;
+//  • похожая, но не идентичная команда (0.72–0.85) — «серая зона»:
+//    метрика НЕ отличает «Рубин = Рубин-Ядринмолоко» (спонсор) от
+//    «Рубин ≠ Рубин-2» (вторая команда клуба) — решает человек (teamPicks);
+//  • авто-связь — только от 0.85.
+describe("v1.0.87 · кейс «ФК Рубин» — полосы уверенности", () => {
+  test("то же название в кавычках = тот же нормализованный ключ (дубль невозможен)", () => {
+    expect(normalizeTeamName('ФК «Рубин-Ядринмолоко»')).toBe(normalizeTeamName("ФК Рубин-Ядринмолоко"));
+    expect(normalizeTeamName("ФК Рубин-Ядринмолоко")).toBe("рубин ядринмолоко");
+    // и ключ выбора команды симметричен — pick из превью применяется
+    expect(teamPickKey('ФК «Рубин-Ядринмолоко»')).toBe(teamPickKey("ФК Рубин-Ядринмолоко"));
+  });
+
+  test("«ФК Рубин» ↔ «ФК Рубин-Ядринмолоко» — серая зона: не авто, но и не чужие", () => {
+    const s = teamSimilarity("ФК Рубин", "ФК Рубин-Ядринмолоко");
+    expect(s).toBeGreaterThanOrEqual(TEAM_SIMILARITY_THRESHOLD);
+    expect(s).toBeLessThan(TEAM_AUTO_LINK_THRESHOLD);
+  });
+
+  test("«Рубин» ↔ «Рубин-2» — тоже серая зона: авто-связь НЕдопустима", () => {
+    const s = teamSimilarity("Рубин", "Рубин-2");
+    expect(s).toBeGreaterThanOrEqual(TEAM_SIMILARITY_THRESHOLD);
+    expect(s).toBeLessThan(TEAM_AUTO_LINK_THRESHOLD);
+  });
+
+  test("«Рубин-Ядринмолоко» ↔ «Рубин Ядринмолоко» — один ключ, вариантный мэтч", () => {
+    expect(normalizeTeamName("Рубин-Ядринмолоко")).toBe(normalizeTeamName("Рубин Ядринмолоко"));
+  });
+
+  test("маркер «создать новую команду» не совпадает с cuid-формат id", () => {
+    // NEW_TEAM_PICK — специальная строка, которую validate.ts принимает
+    // как отдельное значение, а id команд проходят отдельную маску
+    expect(NEW_TEAM_PICK).toBe("__new__");
+    expect(teamPickKey("ФК Рубин")).toBe("рубин");
   });
 });
