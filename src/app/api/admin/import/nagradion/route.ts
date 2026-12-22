@@ -23,7 +23,7 @@ import { assertSeasonInScope } from "@/lib/scope";
 import { fetchNagradionProtocol, NagradionError } from "@/lib/nagradion/client";
 import { parseNagradionMatch } from "@/lib/nagradion/parse";
 import { validateNagradionProtocol, NagradionValidationError } from "@/lib/nagradion/validate";
-import { applyNagradionProtocol, NagradionApplyError, NagradionTeamPickRequiredError, suggestNagradionMerges, type NagradionApplyOptions } from "@/lib/nagradion/apply";
+import { applyNagradionProtocol, NagradionApplyError, NagradionTeamPickRequiredError, suggestNagradionMerges, nagradionPersonPreview, type NagradionApplyOptions } from "@/lib/nagradion/apply";
 
 export async function POST(req: Request) {
   try {
@@ -44,7 +44,10 @@ export async function POST(req: Request) {
       // v1.0.65: тёзки видны СРАЗУ в форме — профиль выбирают до записи,
       // а не после того, как матч завершился без голов тёзки
       const suggestions = await suggestNagradionMerges(protocol);
-      return Response.json({ ok: true, protocol, suggestions });
+      // v1.0.89 (feedback89): превью персонала — панель подсвечивает
+      // зелёным тех, кто будет создан с нуля (в т.ч. специальности штаба)
+      const persons = await nagradionPersonPreview(protocol);
+      return Response.json({ ok: true, protocol, suggestions, persons });
     }
 
     // ---------- Режим apply: отредактированный протокол → база ----------

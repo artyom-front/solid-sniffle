@@ -79,6 +79,18 @@ interface FetchResponse {
   protocol?: NagradionProtocol;
   /** тёзки базы для ФИО протокола — показываются в форме до записи */
   suggestions?: NagradionMergeSuggestion[];
+  /** v1.0.89 (feedback89): превью персонала — кто будет создан
+   *  (зелёным), кто существует (обычным), специальность штаба */
+  persons?: PersonPreviewRow[];
+}
+
+interface PersonPreviewRow {
+  who: string;
+  key: string;
+  status: "new" | "exact" | "multi";
+  personId: string | null;
+  roleNames: string[];
+  newSpecialty: string | null;
 }
 
 interface ApplyResponse {
@@ -217,6 +229,9 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
   /** v1.0.67: стадион как его распарсил Наградион — для опции «создать»
    *  в селекте стадионов (выбор из справочника важнее автосоздания) */
   const [parsedStadium, setParsedStadium] = useState<NagradionProtocol["stadium"] | null>(null);
+  /** v1.0.89 (feedback89): превью персонала протокола — зелёная
+   *  подсветка «будет создан с нуля» до записи */
+  const [personsPreview, setPersonsPreview] = useState<PersonPreviewRow[]>([]);
 
   const leagues = overview?.leagues ?? [];
   const league = leagues.find((l) => l.id === (leagueId || leagues[0]?.id));
@@ -249,6 +264,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
     setResult(null);
     setTeamSuggestions(null);
     setSuggestions(res.data.suggestions ?? []);
+    setPersonsPreview(res.data.persons ?? []);
     setMergeErrors({});
     setMergedNames([]);
     const namesakes = (res.data.suggestions ?? []).length;
@@ -465,7 +481,13 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
     const cur = pickOf(fullName);
     return (
       <select
-        className={`h-7 rounded-md border px-1 text-[11px] ${cur ? "border-violet-200 bg-white" : "border-violet-400 bg-violet-50 font-semibold text-violet-800"}`}
+        className={`h-7 rounded-md border px-1 text-[11px] ${
+          cur === NEW_PERSON_PICK
+            ? "border-emerald-300 bg-emerald-50 font-semibold text-emerald-700"
+            : cur
+              ? "border-violet-200 bg-white"
+              : "border-violet-400 bg-violet-50 font-semibold text-violet-800"
+        }`}
         value={cur}
         title="В базе несколько профилей с таким ФИО — укажите, какой из них этот человек (или создайте новый)"
         onChange={(e) => setPick(fullName, e.target.value)}
@@ -476,6 +498,40 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
         ))}
         <option value={NEW_PERSON_PICK}>другой человек — создать профиль</option>
       </select>
+    );
+  };
+
+  /** v1.0.89 (feedback89 · «выделять зелёным то, что создаётся с нуля»):
+   *  бейдж для ФИО протокола: зелёный «будет создан» / обычный «в базе»
+   *  (+ специальности персоны, у штаба — будущая специальность) */
+  const personBadge = (fullName: string) => {
+    const row = personsPreview.find((p) => p.key === personPickKey(fullName));
+    if (!row) return null;
+    if (row.status === "new") {
+      return (
+        <span className="shrink-0 rounded border border-emerald-300 bg-emerald-50 px-1 py-0.5 text-[10px] font-semibold text-emerald-700" title="Профиля с таким ФИО в базе нет — будет создан">
+          новый
+        </span>
+      );
+    }
+    if (row.status === "exact" && row.roleNames.length > 0) {
+      return (
+        <span className="shrink-0 rounded border border-zinc-200 bg-zinc-50 px-1 py-0.5 text-[10px] text-zinc-500" title="Существующий профиль — его специальности">
+          {row.roleNames.slice(0, 3).join(", ")}
+        </span>
+      );
+    }
+    return null;
+  };
+
+  /** v1.0.89: будущая специальность штаба (зелёная — будет создана) */
+  const specialtyBadge = (fullName: string) => {
+    const row = personsPreview.find((p) => p.key === personPickKey(fullName));
+    if (!row?.newSpecialty) return null;
+    return (
+      <span className="shrink-0 rounded border border-emerald-300 bg-emerald-50 px-1 py-0.5 text-[10px] font-semibold text-emerald-700" title="Специальности нет в базе — она будет создана и добавлена к персоне">
+        спец. «{row.newSpecialty}» — новая
+      </span>
     );
   };
 
@@ -952,7 +1008,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                               ? { cls: "border-emerald-200 bg-emerald-50 text-emerald-700", text: "связана по вашему выбору" }
                               : m.resolved === "review"
                                 ? { cls: "border-amber-300 bg-white text-amber-900", text: "похожая команда найдена — подтвердите связку или создайте новую" }
-                                : { cls: "border-zinc-200 bg-white text-zinc-500", text: "в базе похожей нет — будет создана новая команда" };
+                                : { cls: "border-emerald-300 bg-emerald-50 text-emerald-700", text: "в базе похожей нет — будет создана новая команда (зелёная подсветка = создаётся с нуля)" };
                   const showSelect = pick !== undefined || m.resolved === "auto" || m.resolved === "review";
                   const selectValue = pick ?? (m.resolved === "auto" ? m.teamId ?? "" : "");
                   return (
@@ -1060,6 +1116,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                                     onChange={(e) => patch((p) => { p.teams[side].players[i].name = e.target.value; })}
                                     className={`h-7 min-w-0 flex-1 ${cross ? "font-semibold" : ""}`}
                                   />
+                                  {personBadge(pl.name)}
                                   {cross && (
                                     <span
                                       className="shrink-0 text-[11px] font-semibold text-zinc-400"
@@ -1124,7 +1181,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                   <div className="mt-3 border-t border-zinc-100 pt-2">
                     <p className="mb-1 text-[11px] font-semibold text-zinc-500">
                       Штаб на матч
-                      <span className="font-normal text-zinc-400"> (клубные должности — «Президент» и т.п. — в матчевый протокол не входят: выберите роль или «не включать»)</span>
+                      <span className="font-normal text-zinc-400"> (клубные должности — «Президент» и т.п. — в матчевый протокол не входят, но персона и её специальность запишутся в базу: выберите роль или «не включать»)</span>
                     </p>
                     <div className="space-y-0.5">
                       {team.officials.map((off, i) => {
@@ -1137,6 +1194,8 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                               onChange={(e) => patch((p) => { p.teams[side].officials[i].fullName = e.target.value; })}
                               className="h-7 w-44 flex-1"
                             />
+                            {personBadge(off.fullName)}
+                            {specialtyBadge(off.fullName)}
                             <Input
                               value={off.role}
                               placeholder="должность по источнику"
@@ -1305,6 +1364,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                         onChange={(e) => patch((p) => { p.referees[i].fullName = e.target.value; })}
                         className="h-7 w-44 flex-1"
                       />
+                      {personBadge(ref.fullName)}
                       <Input
                         value={ref.role}
                         placeholder="по источнику"

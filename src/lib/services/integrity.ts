@@ -11,6 +11,9 @@
 //  • «заявлена в двух лигах» — команда активна здесь И в сезоне
 //    другой лиги (для клуба-многовалентности это возможно, но
 //    почти всегда — ошибка контекста, как в инциденте);
+//  • v1.0.89: «заявка здесь, игра — в другой лиге» (misplacedTeams)
+//    и «заявка есть, а команда не играет» (idleTeams) — расклады,
+//    которые v1.0.88 пропускал на проде («замечаний нет»);
 //  • «матч с чужой командой» — в сезоне есть матч команды, у которой
 //    здесь нет ни одной активной заявки, но есть активные заявки
 //    в другой лиге (импорт не в тот сезон / ручной матч).
@@ -53,6 +56,8 @@ export async function teamForeignLeagues(teamId: string, seasonId: string) {
 
 export interface IntegrityReport {
   season: { id: string; name: string; leagueId: string; leagueName: string };
+  /** сыгранных матчей в сезоне — контекст для idleTeams */
+  playedMatches: number;
   /** Команды с активной заявкой здесь И в сезоне другой лиги */
   doubleRegistrations: {
     teamId: string;
@@ -61,6 +66,26 @@ export interface IntegrityReport {
     activeRegsHere: number;
     matchesHere: number;
     otherLeagues: { leagueId: string; leagueName: string; seasonName: string; activeRegs: number }[];
+  }[];
+  /** v1.0.89 (feedback89): заявки здесь, а ИГРАЕТ команда в другой
+   *  лиге — заявки попали в чужой сезон (инцидент «ФК Чебоксары-2»
+   *  на проде: сканер v1.0.88 в этом раскладе отвечал «замечаний нет»,
+   *  потому что во второй лиге у команды МАТЧИ, а не заявки). */
+  misplacedTeams: {
+    teamId: string;
+    teamName: string;
+    clubName: string | null;
+    activeRegsHere: number;
+    otherLeagues: { leagueId: string; leagueName: string; seasonName: string; matches: number }[];
+  }[];
+  /** v1.0.89: заявка есть, матчей здесь НЕТ, сезон уже идёт (есть
+   *  сыгранные матчи у других) — вероятно, заявка не в той лиге.
+   *  Информационный уровень: в начале сезона все команды такие. */
+  idleTeams: {
+    teamId: string;
+    teamName: string;
+    clubName: string | null;
+    activeRegsHere: number;
   }[];
   /** Матчи сезона, где сторона играет без заявки здесь, но заявлена в другой лиге */
   foreignMatches: {
@@ -119,6 +144,53 @@ export async function seasonIntegrity(seasonId: string): Promise<IntegrityReport
     }
   }
 
+  // 1б) v1.0.89: заявки здесь, а матчи команды — в ДРУГИХ лигах.
+  // Команда, играющая и здесь, и в кубке — легитимна (участвует в
+  // обоих); находка только когда здесь НИ ОДНОГО матча.
+  const teamIds = [...teamsHere.keys()];
+  const foreignMatchesByTeam = teamIds.length
+    ? await db.match.findMany({
+        where: {
+          OR: [{ homeTeamId: { in: teamIds } }, { awayTeamId: { in: teamIds } }],
+          stage: { season: { leagueId: { not: season.leagueId } } },
+        },
+        include: { stage: { include: { season: { include: { league: true } } } } },
+      })
+    : [];
+  const playsElsewhere = new Map<string, Map<string, { leagueId: string; leagueName: string; seasonName: string; matches: number }>>();
+  for (const m of foreignMatchesByTeam) {
+    // where stage: { season: … } гарантирует непустой stage — TS не знает
+    const stageSeason = m.stage!;
+    for (const tid of [m.homeTeamId, m.awayTeamId]) {
+      if (!teamsHere.has(tid)) continue;
+      const byLeague = playsElsewhere.get(tid) ?? new Map();
+      const key = stageSeason.season.league.id;
+      const cur = byLeague.get(key);
+      if (cur) cur.matches++;
+      else byLeague.set(key, {
+        leagueId: stageSeason.season.league.id,
+        leagueName: stageSeason.season.league.shortName ?? stageSeason.season.league.name,
+        seasonName: stageSeason.season.name,
+        matches: 1,
+      });
+      playsElsewhere.set(tid, byLeague);
+    }
+  }
+  const misplacedTeams: IntegrityReport["misplacedTeams"] = [];
+  const idleTeams: IntegrityReport["idleTeams"] = [];
+  const playedMatches = matches.filter((m) => m.status === "COMPLETED").length;
+  for (const t of teamsHere.values()) {
+    const matchesHere = matchesByTeam.get(t.teamId) ?? 0;
+    if (matchesHere > 0) continue;
+    // where stage: { season: { leagueId: { not } } } гарантирует непустой stage
+    const elsewhere = playsElsewhere.get(t.teamId);
+    if (elsewhere && elsewhere.size > 0) {
+      misplacedTeams.push({ ...t, otherLeagues: [...elsewhere.values()] });
+    } else if (playedMatches > 0) {
+      idleTeams.push(t);
+    }
+  }
+
   // 2) чужие матчи: сторона матча без заявки здесь, но заявленная в другой лиге
   const foreignChecked = new Map<string, { teamId: string; teamName: string; otherLeagueName: string } | null>();
   const foreignTeamsOf = async (teamId: string, teamName: string) => {
@@ -150,7 +222,10 @@ export async function seasonIntegrity(seasonId: string): Promise<IntegrityReport
 
   return {
     season: { id: season.id, name: season.name, leagueId: season.leagueId, leagueName: season.league.shortName ?? season.league.name },
+    playedMatches,
     doubleRegistrations,
+    misplacedTeams,
+    idleTeams,
     foreignMatches,
   };
 }

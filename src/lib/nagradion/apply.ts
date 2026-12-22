@@ -65,7 +65,8 @@ import {
 } from "./types";
 import { splitFullName } from "./parse";
 import { caseVariants, teamSimilarity, normalizeTeamName, TEAM_SIMILARITY_THRESHOLD, TEAM_AUTO_LINK_THRESHOLD } from "@/lib/text";
-import { hasRefereeCorpsRole, normalizeRoles } from "@/lib/roles";
+import { hasRefereeCorpsRole, normalizeRoles, CUSTOM_ROLE_PREFIX } from "@/lib/roles";
+import { ROLE_LABELS, REGISTRATION_ROLE_LABELS } from "@/lib/labels";
 import { teamForeignLeagues } from "@/lib/services/integrity";
 
 type Tx = PrismaTypes.TransactionClient;
@@ -225,8 +226,36 @@ export async function findPersonCandidates(
 }
 
 /** Карточки кандидатов для сравнения: команды по заявкам, роли, дата рождения, история */
-async function candidateBriefs(
+/**
+ * v1.0.89 (feedback89 · «специальность "не включать"»): специальность
+ * штаба из должности источника. «Президент» и другие клубные должности
+ * не входят в матчевый протокол, но ПЕРСОНА и её специальность должны
+ * попасть в базу: каталог CustomRole пополняется (или используется
+ * существующая), код «c:<id>» добавляется персоне. Существующей персоне
+ * специальность не дублируется. Пустая должность — пусто.
+ * Возвращает имя специальности и была ли она ДОБАВЛЕНА персоне
+ * (для панели: зелёным — что создастся).
+ */
+export async function ensureStaffSpecialty(
   tx: PrismaTypes.TransactionClient,
+  personId: string,
+  label: string
+): Promise<{ name: string; added: boolean } | null> {
+  const clean = label.trim();
+  if (!clean) return null;
+  const dup = await tx.customRole.findFirst({
+    where: { OR: caseVariants(clean).map((v) => ({ name: { equals: v, mode: "insensitive" as const } })) },
+  });
+  const role = dup ?? (await tx.customRole.create({ data: { name: clean } }));
+  const code = CUSTOM_ROLE_PREFIX + role.id;
+  const person = await tx.person.findUnique({ where: { id: personId }, select: { roles: true } });
+  if (!person) return null;
+  if (person.roles.includes(code)) return { name: role.name, added: false };
+  await tx.person.update({ where: { id: personId }, data: { roles: [...person.roles, code] } });
+  return { name: role.name, added: true };
+}
+
+async function candidateBriefs(  tx: PrismaTypes.TransactionClient,
   persons: Person[],
   protocol?: NagradionProtocol
 ): Promise<NagradionMergeCandidate[]> {
@@ -291,7 +320,15 @@ function personWillInProtocol(
         off.roleCode !== undefined
           ? off.roleCode || null
           : (NAGRADION_STAFF_ROLE_MAP[off.role.trim().toLowerCase()] ?? null);
-      appearances.push(`штаб (${sideLabel}, ${team.name}): ${off.role}${roleCode ? ` → в протокол как ${roleCode}` : " — не включён(а)"}`);
+      appearances.push(
+        `штаб (${sideLabel}, ${team.name}): ${off.role}${
+          roleCode
+            ? ` → в протокол как ${roleCode}`
+            : off.role.trim()
+              ? ` — в протокол не входит, специальность «${off.role.trim()}» на карточку (v1.0.89)`
+              : " — не включён(а)"
+        }`
+      );
       if (roleCode) registration = { team: team.name, role: roleCode };
     }
   }
@@ -347,6 +384,81 @@ export async function suggestNagradionMerges(protocol: NagradionProtocol): Promi
       const candidates = await findPersonCandidates(tx, name, { birthDate });
       if (candidates.length < 2) continue;
       out.push({ who: name, candidates: await candidateBriefs(tx, candidates, protocol) });
+    }
+    return out;
+  });
+}
+
+export interface NagradionPersonPreview {
+  who: string;
+  key: string;
+  /** new — будет создан с нуля; exact — найден один; multi — тёзки (выбор профиля в панели) */
+  status: "new" | "exact" | "multi";
+  personId: string | null;
+  /** специальности персоны в базе (имена) */
+  roleNames: string[];
+  /** специальность, которая БУДЕТ создана этим импортом (штаб без протокольной роли) */
+  newSpecialty: string | null;
+}
+
+/**
+ * v1.0.89 (feedback89 · «выделять зелёным то, что создаётся с нуля»):
+ * превью персонала протокола ДО записи. Панель подсвечивает зелёным
+ * тех, кто будет создан, обычным цветом — существующих; для штаба без
+ * протокольной роли («Президент») — специальность, которая появится
+ * на карточке (или уже есть).
+ */
+export async function nagradionPersonPreview(protocol: NagradionProtocol): Promise<NagradionPersonPreview[]> {
+  const names = new Map<string, string>();
+  const add = (name: string | undefined) => {
+    if (name) names.set(personPickKey(name), name);
+  };
+  for (const side of ["home", "away"] as const) {
+    for (const p of protocol.teams[side].players) add(p.name);
+    for (const o of protocol.teams[side].officials) add(o.fullName);
+  }
+  for (const e of protocol.events) {
+    add(e.subIn?.name);
+    add(e.subOut?.name);
+    add(e.author?.name);
+  }
+  for (const ref of protocol.referees) add(ref.fullName);
+  // должность штаба без протокольной роли → будущая специальность
+  const specialtyByKey = new Map<string, string>();
+  for (const side of ["home", "away"] as const) {
+    for (const off of protocol.teams[side].officials) {
+      const roleCode =
+        off.roleCode !== undefined
+          ? off.roleCode || null
+          : (NAGRADION_STAFF_ROLE_MAP[off.role.trim().toLowerCase()] ?? null);
+      if (!roleCode && off.role.trim() && off.fullName) {
+        specialtyByKey.set(personPickKey(off.fullName), off.role.trim());
+      }
+    }
+  }
+  return db.$transaction(async (tx) => {
+    const customs = await tx.customRole.findMany();
+    const sameName = (a: string, b: string) =>
+      caseVariants(a).some((v) => v.toLowerCase() === b.trim().toLowerCase());
+    const out: NagradionPersonPreview[] = [];
+    for (const [key, who] of names) {
+      const candidates = await findPersonCandidates(tx, who, {});
+      const specialty = specialtyByKey.get(key) ?? null;
+      if (candidates.length !== 1) {
+        out.push({ who, key, status: candidates.length === 0 ? "new" : "multi", personId: null, roleNames: [], newSpecialty: specialty });
+        continue;
+      }
+      const p = candidates[0];
+      const roleNames = p.roles
+        .map((code) => {
+          if (code.startsWith(CUSTOM_ROLE_PREFIX)) return customs.find((c) => CUSTOM_ROLE_PREFIX + c.id === code)?.name ?? code;
+          return ROLE_LABELS[code] ?? REGISTRATION_ROLE_LABELS[code] ?? code;
+        })
+        .filter(Boolean);
+      // специальность создавать не нужно, если она уже есть у персоны
+      const hasSpecialty =
+        !specialty || roleNames.some((n) => sameName(n, specialty));
+      out.push({ who, key, status: "exact", personId: p.id, roleNames, newSpecialty: hasSpecialty ? null : specialty });
     }
     return out;
   });
@@ -934,10 +1046,26 @@ async function runApply(
                 ? off.roleCode || null
                 : (NAGRADION_STAFF_ROLE_MAP[off.role.trim().toLowerCase()] ?? null);
             if (!roleCode) {
-              if (off.roleCode === undefined) {
-                warn("STAFF_ROLE_UNKNOWN", `${team.name}: должность «${off.role}» (${off.fullName}) не поддерживается — пропущена`);
+              // v1.0.89 (feedback89): «не включать» означает «не входит в
+              // матчевый протокол», а НЕ «выбросить человека из базы».
+              // Персона создаётся/подгружается, её специальность из
+              // должности источника («Президент» и т.п.) — в каталог
+              // CustomRole + на карточку. Пустая должность — без ролей.
+              const res = await resolvePerson(`${side}:staff:${off.fullName}`, off.fullName, "staff");
+              const personId = pid(res);
+              if (!personId) {
+                warn("PERSON_NOT_MAPPED", `${team.name}: должность «${off.role}» — ${off.fullName} не сопоставлен${"ambiguous" in res ? " (тёзки — выберите профиль в форме или объедините их)" : ""}`);
+                if (blocksCompletion(res)) r.unmapped.persons++;
               } else {
-                r.actions.push({ kind: "lineup", name: `${team.name} · ${off.role}`, status: "skipped", message: `${off.fullName} — должность исключена в превью` });
+                const spec = await ensureStaffSpecialty(tx, personId, off.role);
+                if (spec) {
+                  r.actions.push({
+                    kind: "person",
+                    name: off.fullName,
+                    status: spec.added ? "created" : "exists",
+                    message: `специальность «${spec.name}»${spec.added ? " — добавлена" : " уже есть"} (в протокол не входит)`,
+                  });
+                }
               }
               continue;
             }

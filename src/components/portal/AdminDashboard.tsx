@@ -18,10 +18,22 @@ import { toast } from "sonner";
  *  оказалась в таблице Чемпионата из-за заявки не в тот сезон). */
 interface IntegrityData {
   season: { id: string; name: string; leagueName: string };
+  playedMatches: number;
   doubleRegistrations: {
     teamId: string; teamName: string; clubName: string | null;
     activeRegsHere: number; matchesHere: number;
     otherLeagues: { leagueId: string; leagueName: string; seasonName: string; activeRegs: number }[];
+  }[];
+  /** v1.0.89: заявки здесь, а матчи команды — в другой лиге */
+  misplacedTeams: {
+    teamId: string; teamName: string; clubName: string | null;
+    activeRegsHere: number;
+    otherLeagues: { leagueId: string; leagueName: string; seasonName: string; matches: number }[];
+  }[];
+  /** v1.0.89: заявка есть, матчей здесь нет, сезон идёт */
+  idleTeams: {
+    teamId: string; teamName: string; clubName: string | null;
+    activeRegsHere: number;
   }[];
   foreignMatches: {
     matchId: string; round: number | null; kickoff: string;
@@ -220,9 +232,11 @@ export default function AdminDashboard({ data, version, onOpenMatch, onNavigate,
 /**
  * v1.0.88 (feedback88 · «ФК Чебоксары-2» оказалась в таблице Чемпионата,
  * хотя играет в Первенстве): проверка целостности выбранного сезона.
- * Находит чужие заявки (команда активна в ДВУХ лигах) и чужие матчи
- * (команда играет здесь без заявки, но заявлена в другой лиге) и даёт
- * действие: снять заявку команды с сезона — команда уходит из таблицы.
+ * Находит: чужие заявки (команда активна в ДВУХ лигах), заявки не в той
+ * лиге (v1.0.89: заявка здесь, а матчи — в другой лиге; заявка без единого
+ * матча в идущем сезоне) и чужие матчи (команда играет здесь без заявки,
+ * но заявлена в другой лиге). Действие: снять заявку команды с сезона —
+ * команда уходит из таблицы.
  */
 function IntegrityCard({ seasonId, seasonName, leagueName, onOpenMatch }: {
   seasonId: string | null;
@@ -251,8 +265,10 @@ function IntegrityCard({ seasonId, seasonName, leagueName, onOpenMatch }: {
   }
 
   const doubles = data?.doubleRegistrations ?? [];
+  const misplaced = data?.misplacedTeams ?? [];
+  const idle = data?.idleTeams ?? [];
   const foreign = data?.foreignMatches ?? [];
-  const findings = doubles.length + foreign.length;
+  const findings = doubles.length + misplaced.length + idle.length + foreign.length;
 
   return (
     <div className="rounded-xl border border-zinc-200 bg-white">
@@ -305,6 +321,41 @@ function IntegrityCard({ seasonId, seasonName, leagueName, onOpenMatch }: {
                   </button>
                 )}
               </div>
+            </div>
+          ))}
+          {misplaced.map((t) => (
+            <div key={t.teamId} className="rounded-xl border border-red-200 bg-red-50/60 p-3">
+              <p className="text-sm font-bold text-red-900">«{t.teamName}»{t.clubName ? ` · ${t.clubName}` : ""}</p>
+              <p className="mt-0.5 text-xs leading-snug text-red-800">
+                Заявлена в этом сезоне ({t.activeRegsHere} активных заявок), но не сыграла здесь ни одного матча — все её матчи проходят{" "}
+                {t.otherLeagues.map((l) => `в «${l.leagueName}» (${l.seasonName}, матчей: ${l.matches})`).join(", ")}.
+                Похоже, заявки попали в чужую лигу: снимите их здесь, и команда уйдёт из таблицы.
+              </p>
+              <button
+                onClick={() => removeTeam(t.teamId, t.teamName)}
+                disabled={busy === t.teamId}
+                className="mt-2 flex h-9 items-center gap-1.5 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-700"
+              >
+                {busy === t.teamId ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                Снять заявку с сезона
+              </button>
+            </div>
+          ))}
+          {idle.map((t) => (
+            <div key={t.teamId} className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+              <p className="text-sm font-bold text-zinc-800">«{t.teamName}»{t.clubName ? ` · ${t.clubName}` : ""}</p>
+              <p className="mt-0.5 text-xs leading-snug text-zinc-600">
+                Заявлена в этом сезоне ({t.activeRegsHere} активных заявок), но не играет: ни одного матча, при том что в сезоне уже
+                сыграно {data?.playedMatches ?? 0}. Если команда не участвует в этом турнире — снимите заявку, и она уйдёт из таблицы.
+              </p>
+              <button
+                onClick={() => removeTeam(t.teamId, t.teamName)}
+                disabled={busy === t.teamId}
+                className="mt-2 flex h-9 items-center gap-1.5 rounded-lg bg-zinc-700 px-3 text-xs font-semibold text-white hover:bg-zinc-800"
+              >
+                {busy === t.teamId ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                Снять заявку с сезона
+              </button>
             </div>
           ))}
           {foreign.map((m) => (
