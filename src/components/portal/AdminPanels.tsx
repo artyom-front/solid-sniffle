@@ -273,7 +273,7 @@ export function RegistrationsPanel({ seasonId, bump, version = 0, onOpenTeam, on
   // подсказка: судья + заявка игроком — сработает блок на уровне API, предупредим заранее
   const refereeWarn = selectedPerson?.isReferee && role === "PLAYER";
 
-  async function submit() {
+  async function submit(force = false) {
     if (!personId || !teamId) return toast.error("Выберите игрока и команду");
     setBusy(true);
     const res = await apiPost("/api/admin/registrations", {
@@ -281,9 +281,21 @@ export function RegistrationsPanel({ seasonId, bump, version = 0, onOpenTeam, on
       // v1.0.46: дата заявки (для матчей задним числом — датируйте раньше)
       startDate: regDate || undefined,
       endDatePrevious: endPrevious ? new Date().toISOString() : null,
+      // v1.0.88: осознанный кросс-лига (команда в кубке И чемпионате)
+      ...(force ? { force: true } : {}),
     });
     setBusy(false);
-    if (!res.ok) return toast.error(res.error, { duration: 6000 });
+    // v1.0.88 (feedback88 · «ФК Чебоксары-2» в чужой таблице): заявка в
+    // команду, уже активную в ДРУГОЙ лиге — почти всегда ошибка контекста;
+    // легитимный случай подтверждается явно
+    if (!res.ok) {
+      const conflict = (res.data as { conflict?: string } | undefined)?.conflict;
+      if (conflict === "TEAM_FOREIGN_LEAGUE") {
+        if (confirm(`${res.error}\n\nЗаявить команду в ЭТУ лигу тоже?`)) return submit(true);
+        return;
+      }
+      return toast.error(res.error, { duration: 6000 });
+    }
     toast.success("Заявка оформлена");
     setPersonId(""); setNumber("");
     bump();
@@ -357,7 +369,7 @@ export function RegistrationsPanel({ seasonId, bump, version = 0, onOpenTeam, on
             <Label className="text-xs">Номер</Label>
             <div className="flex gap-2">
               <Input type="number" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="10" className="bg-white" />
-              <Button size="sm" className="shrink-0 bg-emerald-600 hover:bg-emerald-700" disabled={busy} onClick={submit}>
+              <Button size="sm" className="shrink-0 bg-emerald-600 hover:bg-emerald-700" disabled={busy} onClick={() => submit()}>
                 <ArrowRightLeft className="mr-1 h-4 w-4" /> Заявить
               </Button>
             </div>

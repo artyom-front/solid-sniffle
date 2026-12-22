@@ -66,6 +66,7 @@ import {
 import { splitFullName } from "./parse";
 import { caseVariants, teamSimilarity, normalizeTeamName, TEAM_SIMILARITY_THRESHOLD, TEAM_AUTO_LINK_THRESHOLD } from "@/lib/text";
 import { hasRefereeCorpsRole, normalizeRoles } from "@/lib/roles";
+import { teamForeignLeagues } from "@/lib/services/integrity";
 
 type Tx = PrismaTypes.TransactionClient;
 
@@ -651,6 +652,31 @@ async function runApply(
         }
         // v1.0.87: план по командам — панель рендерит блок маппинга
         r.teamSuggestions = teamMapping;
+
+        // v1.0.88 (feedback88 · «лишние матчи и команды»): защита области
+        // данных лиги. Матч с командой, которая в этом сезоне НЕ играет
+        // (нет заявок и других матчей), но активна в ДРУГОЙ лиге — почти
+        // всегда это импорт не в тот сезон. Кубок+чемпионат легитимен,
+        // поэтому предупреждение в отчёте, а не блок.
+        if (ctx.seasonId !== "friendly") {
+          for (const [tid, nm] of [[homeTeamId, protocol.teams.home.name], [awayTeamId, protocol.teams.away.name]] as const) {
+            const playedHere = await tx.match.count({
+              where: { stage: { seasonId: ctx.seasonId }, OR: [{ homeTeamId: tid }, { awayTeamId: tid }] },
+            });
+            if (playedHere > 0) continue;
+            const regHere = await tx.registration.count({
+              where: { teamId: tid, seasonId: ctx.seasonId, OR: [{ endDate: null }, { endDate: { gte: new Date() } }] },
+            });
+            if (regHere > 0) continue;
+            const foreign = await teamForeignLeagues(tid, ctx.seasonId);
+            if (foreign.length > 0) {
+              warn(
+                "TEAM_FOREIGN_LEAGUE",
+                `Команда «${nm}» не заявлена в этом сезоне, но активна в ${foreign.map((l) => `«${l.leagueName}» (${l.seasonName})`).join(", ")} — проверьте, что выбран ПРАВИЛЬНЫЙ сезон для импорта`
+              );
+            }
+          }
+        }
 
         // ---------- 4. Матч: найти по командам + (тур | дата ±36ч) ----------
         let kickoff = protocol.kickoff ? new Date(protocol.kickoff) : null;

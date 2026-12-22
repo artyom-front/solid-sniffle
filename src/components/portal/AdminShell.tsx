@@ -322,8 +322,17 @@ export default function AdminShell({ user, version, bump, onReload, branding, fo
     }
 
     switch (activeSection) {
-      case "dashboard":
-        return <AdminDashboard data={dash} version={liveVersion} onOpenMatch={openMatch} onNavigate={(s) => setSection(s as Section)} role={user.role} />;
+      case "dashboard": {
+        // v1.0.88: контекст сезона — для карточки «Целостность лиги»
+        const curSeason = seasons.find((s) => s.id === effectiveSeasonId);
+        return (
+          <AdminDashboard
+            data={dash} version={liveVersion} onOpenMatch={openMatch} onNavigate={(s) => setSection(s as Section)} role={user.role}
+            seasonId={effectiveSeasonId || null} seasonName={curSeason?.name ?? null}
+            leagueName={(() => { const l = leagues.find((x) => x.id === (leagueId || leagues[0]?.id)); return l?.shortName ?? l?.name ?? null; })()}
+          />
+        );
+      }
       case "tournaments":
         return <TournamentsPanel bump={bump} onReload={onReload} version={version} onNavigate={(s) => setSection(s as Section)} />;
       case "teams":

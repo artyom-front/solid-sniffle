@@ -3,13 +3,32 @@
 // Дашборд админки (Ozon-style): KPI-карточки только для администрирования,
 // лента «требуют внимания», быстрые действия и свежие изменения.
 
+import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { useFetch, fmtDate } from "./hooks";
+import { useFetch, apiPost, fmtDate } from "./hooks";
 import {
   CalendarDays, Radio, ClipboardList, Flag, Ban, CalendarPlus, Trophy, Users,
-  Shield, History, ChevronRight,
+  Shield, History, ChevronRight, ShieldCheck, Loader2, Trash2,
 } from "lucide-react";
 import { ArrowRightLeft, CalendarClock } from "lucide-react";
+import { toast } from "sonner";
+
+/** v1.0.88 (feedback88): ответ /api/admin/integrity — чужие команды
+ *  и матчи в выбранном сезоне (инцидент «ФК Чебоксары-2» из Первенства
+ *  оказалась в таблице Чемпионата из-за заявки не в тот сезон). */
+interface IntegrityData {
+  season: { id: string; name: string; leagueName: string };
+  doubleRegistrations: {
+    teamId: string; teamName: string; clubName: string | null;
+    activeRegsHere: number; matchesHere: number;
+    otherLeagues: { leagueId: string; leagueName: string; seasonName: string; activeRegs: number }[];
+  }[];
+  foreignMatches: {
+    matchId: string; round: number | null; kickoff: string;
+    homeTeamName: string; awayTeamName: string;
+    foreignTeams: { teamId: string; teamName: string; otherLeagueName: string }[];
+  }[];
+}
 
 export interface DashboardData {
   kpis: {
@@ -39,6 +58,10 @@ interface Props {
   onOpenMatch: (id: string) => void;
   onNavigate: (section: string) => void;
   role: string;
+  /** v1.0.88: выбранный в контекст-баре сезон — для проверки целостности */
+  seasonId?: string | null;
+  seasonName?: string | null;
+  leagueName?: string | null;
 }
 
 const KPI_NAV_ROLES: Record<string, string[]> = {
@@ -47,7 +70,7 @@ const KPI_NAV_ROLES: Record<string, string[]> = {
   kdc: ["LEAGUE_ADMIN", "SUPER_ADMIN"],
 };
 
-export default function AdminDashboard({ data, version, onOpenMatch, onNavigate, role }: Props) {
+export default function AdminDashboard({ data, version, onOpenMatch, onNavigate, role, seasonId, seasonName, leagueName }: Props) {
   const k = data?.kpis;
   // Свежие изменения — лениво подтягиваем из журнала при открытом дашборде
   // (журнал — раздел супер-админа; остальным хватает recentAudit из дашборда)
@@ -104,6 +127,11 @@ export default function AdminDashboard({ data, version, onOpenMatch, onNavigate,
           );
         })}
       </div>
+
+      {/* ---------- Целостность лиги (v1.0.88, feedback88) ---------- */}
+      {(role === "LEAGUE_ADMIN" || role === "SUPER_ADMIN") && (
+        <IntegrityCard seasonId={seasonId ?? null} seasonName={seasonName ?? null} leagueName={leagueName ?? null} onOpenMatch={onOpenMatch} />
+      )}
 
       <div className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">
         {/* ---------- Требуют внимания ---------- */}
@@ -185,6 +213,119 @@ export default function AdminDashboard({ data, version, onOpenMatch, onNavigate,
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * v1.0.88 (feedback88 · «ФК Чебоксары-2» оказалась в таблице Чемпионата,
+ * хотя играет в Первенстве): проверка целостности выбранного сезона.
+ * Находит чужие заявки (команда активна в ДВУХ лигах) и чужие матчи
+ * (команда играет здесь без заявки, но заявлена в другой лиге) и даёт
+ * действие: снять заявку команды с сезона — команда уходит из таблицы.
+ */
+function IntegrityCard({ seasonId, seasonName, leagueName, onOpenMatch }: {
+  seasonId: string | null;
+  seasonName: string | null;
+  leagueName: string | null;
+  onOpenMatch: (id: string) => void;
+}) {
+  const [checkV, setCheckV] = useState(0);
+  const [busy, setBusy] = useState("");
+  const { data } = useFetch<IntegrityData>(seasonId && checkV > 0 ? `/api/admin/integrity?seasonId=${seasonId}` : null, checkV);
+  const canCheck = !!seasonId;
+
+  async function removeTeam(teamId: string, teamName: string) {
+    if (!seasonId) return;
+    if (!confirm(
+      `Снять команду «${teamName}» с этого сезона?\n\nЕё заявки здесь будут удалены — команда уйдёт из турнирной таблицы. Заявки в других лигах не тронутся.`
+    )) return;
+    setBusy(teamId);
+    const res = await apiPost<{ removed: number; teamName: string }>("/api/admin/integrity", {
+      action: "removeTeamFromSeason", teamId, seasonId,
+    });
+    setBusy("");
+    if (!res.ok) return toast.error(res.error, { duration: 8000 });
+    toast.success(`Команда «${res.data?.teamName}» снята с сезона: удалено заявок ${res.data?.removed}. Таблица обновится при перезагрузке`);
+    setCheckV((v) => v + 1);
+  }
+
+  const doubles = data?.doubleRegistrations ?? [];
+  const foreign = data?.foreignMatches ?? [];
+  const findings = doubles.length + foreign.length;
+
+  return (
+    <div className="rounded-xl border border-zinc-200 bg-white">
+      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-4 py-3">
+        <ShieldCheck className="h-4 w-4 text-emerald-600" />
+        <p className="text-sm font-bold text-zinc-800">Целостность лиги</p>
+        <span className="min-w-0 truncate text-xs text-zinc-400">
+          {seasonId ? `${leagueName ?? "лига"} · ${seasonName ?? "сезон"}` : "выберите лигу и сезон в контекст-баре"}
+        </span>
+        <button
+          onClick={() => setCheckV((v) => v + 1)}
+          disabled={!canCheck || busy !== ""}
+          className={cn(
+            "ml-auto flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors",
+            canCheck ? "bg-emerald-600 text-white hover:bg-emerald-700" : "cursor-not-allowed bg-zinc-100 text-zinc-400"
+          )}
+        >
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
+          Проверить
+        </button>
+      </div>
+      {data && (
+        <div className="max-h-80 space-y-2 overflow-y-auto p-3 scrollbar-s21">
+          {findings === 0 && (
+            <p className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2.5 text-sm text-emerald-700">
+              <ShieldCheck className="h-4 w-4 shrink-0" /> Замечаний нет — чужих команд и матчей в сезоне не найдено
+            </p>
+          )}
+          {doubles.map((d) => (
+            <div key={d.teamId} className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+              <p className="text-sm font-bold text-amber-900">«{d.teamName}»{d.clubName ? ` · ${d.clubName}` : ""}</p>
+              <p className="mt-0.5 text-xs leading-snug text-amber-800">
+                Заявлена в этом сезоне ({d.activeRegsHere} активных заявок, матчей: {d.matchesHere}) и одновременно —{" "}
+                {d.otherLeagues.map((l) => `в «${l.leagueName}» (${l.seasonName}, заявок: ${l.activeRegs})`).join(", ")}.
+                Если команда должна играть только там — снимите заявку здесь, и она уйдёт из таблицы.
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {d.matchesHere > 0 ? (
+                  <span className="text-xs text-amber-700">
+                    У команды {d.matchesHere} матч(а/ей) в этом сезоне — сначала перенесите или удалите их (раздел «Матчи»)
+                  </span>
+                ) : (
+                  <button
+                    onClick={() => removeTeam(d.teamId, d.teamName)}
+                    disabled={busy === d.teamId}
+                    className="flex h-9 items-center gap-1.5 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-700"
+                  >
+                    {busy === d.teamId ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                    Снять заявку с сезона
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+          {foreign.map((m) => (
+            <button
+              key={m.matchId}
+              onClick={() => onOpenMatch(m.matchId)}
+              className="w-full rounded-xl border border-zinc-200 bg-white p-3 text-left transition-colors hover:border-emerald-300 hover:bg-emerald-50/30"
+            >
+              <p className="text-sm font-semibold text-zinc-800">
+                Матч {m.round != null ? `· ${m.round} тур · ` : ""}«{m.homeTeamName}» — «{m.awayTeamName}»
+              </p>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                {m.foreignTeams
+                  .map((t) => `«${t.teamName}» играет без заявки здесь, но заявлена в «${t.otherLeagueName}»`)
+                  .join("; ")}{" "}
+                · нажмите, чтобы открыть матч
+              </p>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

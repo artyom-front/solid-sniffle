@@ -9,6 +9,7 @@ import { assertPlayerRegistrationAllowed } from "@/lib/engine/conflicts";
 import { assertSeasonInScope } from "@/lib/scope";
 import { isRegistrationRole, REGISTRATION_ROLE_CODES_TEXT } from "@/lib/registration-roles";
 import { SYSTEM_ROLE_CODES } from "@/lib/roles";
+import { teamForeignLeagues } from "@/lib/services/integrity";
 
 /** v1.0.52 · СИНХРОНИЗАЦИЯ КАРТОЧКИ С ЗАЯВКОЙ (модель «персона → роли»):
  *  заявка человека в команду тренером/директором/админом автоматически
@@ -64,7 +65,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const user = await requireRole("CLUB_ADMIN", "LEAGUE_ADMIN", "SUPER_ADMIN");
-    const { personId, teamId, seasonId, number, role, startDate, endDatePrevious } = await req.json();
+    const { personId, teamId, seasonId, number, role, startDate, endDatePrevious, force } = await req.json();
     if (!personId || !teamId || !seasonId) throw new HttpError(422, "Укажите игрока, команду и сезон");
     await assertSeasonInScope(user, seasonId);
 
@@ -87,6 +88,23 @@ export async function POST(req: Request) {
     // CLUB_ADMIN может заявлять только в команду своего клуба
     if (user.role === "CLUB_ADMIN" && team.clubId !== user.clubId) {
       throw new HttpError(403, "Клубный администратор может заявлять игроков только в команды своего клуба");
+    }
+
+    // v1.0.88 (feedback88 · «ФК Чебоксары-2» оказалась в таблице чужой
+    // лиги из-за заявки не в тот сезон): защита области данных. Команда
+    // уже активна в сезоне ДРУГОЙ лиги — почти всегда это ошибка
+    // контекста (в контекст-баре выбрана чужая лига). Осознанный
+    // кросс-лига (команда играет в кубке И чемпионате) — с force.
+    if (!force) {
+      const foreign = await teamForeignLeagues(teamId, seasonId);
+      if (foreign.length > 0) {
+        const where = foreign.map((l) => `«${l.leagueName}» (${l.seasonName})`).join(", ");
+        throw new HttpError(
+          409,
+          `Команда «${team.name}» уже заявлена в другой лиге: ${where}. Если это ошибка — выберите правильную лигу в шапке; если команда действительно играет в двух лигах — подтвердите`,
+          { conflict: "TEAM_FOREIGN_LEAGUE" }
+        );
+      }
     }
 
     // v1.0.23: история заявок разрешена — конфликт только с АКТИВНОЙ заявкой

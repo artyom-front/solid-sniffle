@@ -18,6 +18,7 @@ import { assertPlayerRegistrationAllowed } from "@/lib/engine/conflicts";
 import { REGISTRATION_ROLE_CODES } from "@/lib/registration-roles";
 import { assertSeasonInScope } from "@/lib/scope";
 import { caseVariants, normalizeTeamName, teamSimilarity, TEAM_SIMILARITY_THRESHOLD } from "@/lib/text";
+import { teamForeignLeagues } from "@/lib/services/integrity";
 import type { Prisma } from "@prisma/client";
 
 type Row = Record<string, string>;
@@ -69,6 +70,19 @@ export async function POST(req: Request) {
       // только в сезоны СВОЕЙ лиги — раньше seasonId не проверялся и заявки
       // уезжали в чужие лиги (в одиночном registrations POST проверка есть).
       await assertSeasonInScope(user, seasonId);
+      // v1.0.88 (feedback88 · «ФК Чебоксары-2» в чужой таблице): команда
+      // уже активна в сезоне ДРУГОЙ лиги — импорт заявки почти наверняка
+      // идёт не в тот сезон (перепутан контекст). Отказ с объяснением:
+      // сначала снимите заявку там или подтвердите намерение вручную
+      // (форма заявки умеет подтверждение кросс-лиги).
+      const foreign = await teamForeignLeagues(teamId, seasonId);
+      if (foreign.length > 0) {
+        const where = foreign.map((l) => `«${l.leagueName}» (${l.seasonName})`).join(", ");
+        throw new HttpError(
+          409,
+          `Команда «${team.name}» уже заявлена в другой лиге: ${where}. Импорт заявки остановлен — если это ошибка, выберите правильную лигу/сезон; если команда действительно играет в двух лигах, оформите заявку вручную с подтверждением`
+        );
+      }
     }
 
     // ---------- разбор CSV ----------
