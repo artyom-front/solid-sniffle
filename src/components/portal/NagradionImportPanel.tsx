@@ -90,6 +90,8 @@ interface PersonPreviewRow {
   status: "new" | "exact" | "multi";
   personId: string | null;
   roleNames: string[];
+  /** v1.0.90: существующая специальность «c:<id>», совпадающая с должностью */
+  specialtyCode: string | null;
   newSpecialty: string | null;
 }
 
@@ -241,6 +243,10 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
   // справочник стадионов: импорт ВЫБИРАЕТ существующую арену, а не создаёт
   const { data: stadiumsData } = useFetch<{ stadiums: { id: string; name: string; city: string | null }[] }>("/api/admin/stadiums");
   const stadiums = stadiumsData?.stadiums ?? [];
+  // v1.0.90 (feedback90 · «ФИО — Роль»): каталог специальностей —
+  // существующие роли штаба для селекта; несуществующая создаётся
+  const { data: customRolesData } = useFetch<{ customRoles: { id: string; code: string; name: string }[] }>("/api/admin/customroles");
+  const customRoles = customRolesData?.customRoles ?? [];
 
   // ---------- Шаг 1: скачать и разобрать ----------
   const load = async () => {
@@ -522,17 +528,6 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
       );
     }
     return null;
-  };
-
-  /** v1.0.89: будущая специальность штаба (зелёная — будет создана) */
-  const specialtyBadge = (fullName: string) => {
-    const row = personsPreview.find((p) => p.key === personPickKey(fullName));
-    if (!row?.newSpecialty) return null;
-    return (
-      <span className="shrink-0 rounded border border-emerald-300 bg-emerald-50 px-1 py-0.5 text-[10px] font-semibold text-emerald-700" title="Специальности нет в базе — она будет создана и добавлена к персоне">
-        спец. «{row.newSpecialty}» — новая
-      </span>
-    );
   };
 
   // ---------- утилиты редактирования протокола ----------
@@ -1176,16 +1171,24 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                     <Plus className="mr-1 h-3 w-3" /> игрок
                   </Button>
 
-                {/* штаб */}
+                {/* штаб — v1.0.90 (feedback90): «ФИО — Роль», минимум
+                    информации. Дефолт — НЕ «не включать»: системная роль
+                    по должности, существующая специальность из каталога
+                    или «создать» (зелёная) — включаем всех. */}
                 {team.officials.length > 0 && (
                   <div className="mt-3 border-t border-zinc-100 pt-2">
                     <p className="mb-1 text-[11px] font-semibold text-zinc-500">
-                      Штаб на матч
-                      <span className="font-normal text-zinc-400"> (клубные должности — «Президент» и т.п. — в матчевый протокол не входят, но персона и её специальность запишутся в базу: выберите роль или «не включать»)</span>
+                      Штаб
+                      <span className="font-normal text-zinc-400"> (системная роль — в протокол и заявку сезона; специальность — на карточку персоны, при отсутствии в каталоге создаётся автоматически)</span>
                     </p>
                     <div className="space-y-0.5">
                       {team.officials.map((off, i) => {
                         const auto = staffRoleOf(off.role);
+                        const pv = personsPreview.find((p) => p.key === personPickKey(off.fullName));
+                        // предвыбор: автомаппинг → специальность из каталога → создание
+                        const def = auto || pv?.specialtyCode || (off.role.trim() ? "new" : "");
+                        const val = off.roleCode ?? def;
+                        const isNew = val === "new";
                         return (
                           <div key={i} className="flex flex-wrap items-center gap-1.5 text-xs">
                             <UserRound className="h-3.5 w-3.5 shrink-0 text-zinc-300" />
@@ -1194,26 +1197,40 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                               onChange={(e) => patch((p) => { p.teams[side].officials[i].fullName = e.target.value; })}
                               className="h-7 w-44 flex-1"
                             />
-                            {personBadge(off.fullName)}
-                            {specialtyBadge(off.fullName)}
-                            <Input
-                              value={off.role}
-                              placeholder="должность по источнику"
-                              onChange={(e) => patch((p) => { p.teams[side].officials[i].role = e.target.value; })}
-                              className="h-7 w-40 text-zinc-400"
-                            />
                             {pickSelect(off.fullName)}
                             <select
-                              className={`h-7 rounded-md border px-1 ${auto || off.roleCode !== undefined ? "border-zinc-200 bg-white" : "border-amber-300 bg-amber-50"}`}
-                              value={off.roleCode ?? auto}
-                              title={auto ? "" : "Должность не поддерживается — выберите роль или «не включать»"}
+                              className={`h-7 rounded-md border px-1 ${isNew ? "border-emerald-300 bg-emerald-50 font-semibold text-emerald-700" : "border-zinc-200 bg-white"}`}
+                              value={val}
+                              title="Роль: системная — в протокол и заявку сезона; специальность — на карточку (протокол не включает); «создать» — новой специальности нет в базе, она будет добавлена в каталог ролей"
                               onChange={(e) => patch((p) => { p.teams[side].officials[i].roleCode = e.target.value; })}
                             >
+                              <optgroup label="в протокол (заявка сезона)">
+                                {STAFF_ROLE_OPTIONS.map((r) => (
+                                  <option key={r.code} value={r.code}>{r.name}</option>
+                                ))}
+                              </optgroup>
+                              <optgroup label="специальность (на карточку)">
+                                {customRoles.map((r) => (
+                                  <option key={r.code} value={r.code}>{r.name}</option>
+                                ))}
+                                <option value="new" className="text-emerald-700">
+                                  {off.role.trim() ? `＋ создать «${off.role.trim()}»` : "＋ создать новую…"}
+                                </option>
+                              </optgroup>
+                              {val.startsWith("c:") && !customRoles.some((r) => r.code === val) && (
+                                <option value={val}>{off.role.trim() || val}</option>
+                              )}
                               <option value="">не включать</option>
-                              {STAFF_ROLE_OPTIONS.map((r) => (
-                                <option key={r.code} value={r.code}>{r.name}</option>
-                              ))}
                             </select>
+                            {isNew && (
+                              <Input
+                                value={off.role}
+                                placeholder="название специальности"
+                                onChange={(e) => patch((p) => { p.teams[side].officials[i].role = e.target.value; })}
+                                className="h-7 w-40 text-emerald-700"
+                                title="Название новой специальности — будет создана в каталоге ролей и добавлена к персоне"
+                              />
+                            )}
                             <button
                               className="shrink-0 rounded p-1 text-zinc-300 hover:bg-red-50 hover:text-red-500"
                               title="Убрать из протокола"

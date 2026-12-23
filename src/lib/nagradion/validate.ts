@@ -12,7 +12,7 @@
 // ============================================================
 
 import { isStaffRole } from "@/lib/registration-roles";
-import { SYSTEM_ROLE_CODES } from "@/lib/roles";
+import { SYSTEM_ROLE_CODES, isCustomRoleCode } from "@/lib/roles";
 import {
   NAGRADION_EVENT_ICON_MAP,
   NAGRADION_REFEREE_ROLE_CODES,
@@ -113,10 +113,11 @@ function official(input: unknown, i: number): NagradionTeamOfficial {
     fullName: fullName(d.fullName, `штаб #${i + 1} · имя`),
     role: string(d.role, `штаб #${i + 1} · должность`, true)!,
   };
-  // roleCode: выбор администратора в превью — только поддерживаемые коды или "" (пропуск)
+  // v1.0.90: roleCode — "" (не включать) | системная роль | существующая
+  // специальность «c:<id>» | «new» (создать из должности автоматически)
   if (d.roleCode != null) {
     const rc = d.roleCode;
-    if (typeof rc !== "string" || (rc !== "" && !isStaffRole(rc))) {
+    if (typeof rc !== "string" || (rc !== "" && rc !== "new" && !isCustomRoleCode(rc) && !isStaffRole(rc))) {
       bad(`штаб ${o.fullName}: неизвестная роль «${String(rc)}»`);
     }
     o.roleCode = rc;
