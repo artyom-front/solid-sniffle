@@ -9,6 +9,7 @@ import { displayTeamName } from "@/lib/text";
 import { toMatchDTO, seasonStandings } from "@/lib/queries";
 import { seasonPlayerStats, refereeStats, type PlayerStatRow } from "@/lib/engine/stats";
 import { buildSignalsContext, matchSignals, computeStreak, plural, type Streak } from "@/lib/engine/signals";
+import { CUSTOM_ROLE_PREFIX } from "@/lib/roles";
 
 /** Порог «разгрома» для превью: 10+ мячей в одном матче */
 const ROUT_THRESHOLD = 10;
@@ -225,6 +226,13 @@ export async function getMatchDetail(id: string) {
     away: await teamInsights(match.awayTeamId),
   };
 
+  // v1.0.92 (feedback92): имена специальностей каталога — для подписи
+  // должностей штаба в протоколе матча (импорт Наградиона с v1.0.92
+  // пишет в LineupEntry.staffRole и коды специальностей «c:<id>»)
+  const customRoleNames = new Map(
+    (await db.customRole.findMany({ select: { id: true, name: true } })).map((r) => [r.id, r.name]),
+  );
+
   return {
     match: {
       id: match.id,
@@ -275,6 +283,12 @@ export async function getMatchDetail(id: string) {
         // составе, и в штабе. Публичные «Составы»: штаб = regRole != PLAYER
         // ИЛИ staffRole; подпись роли — staffRole ?? regRole.
         staffRole: l.staffRole ?? null,
+        // v1.0.92: готовая подпись должности-специальности каталога
+        // («Президент» вместо сырого «c:<id>»); null — системный код
+        staffRoleLabel:
+          l.staffRole && l.staffRole.startsWith(CUSTOM_ROLE_PREFIX)
+            ? customRoleNames.get(l.staffRole.slice(CUSTOM_ROLE_PREFIX.length)) ?? l.staffRole
+            : null,
         // v1.0.64 (Наградион): сквозная заявка — игрок заявлен за ДРУГУЮ
         // команду; отображается меткой «*» со сноской (международная конвенция)
         crossFromLabel: l.crossFromLabel ?? null,

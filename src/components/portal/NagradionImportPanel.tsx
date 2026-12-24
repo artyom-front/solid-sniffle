@@ -9,15 +9,23 @@
 //     В ФОРМЕ — до записи ничего не меняется;
 //  2. ФОРМА: проверить и ОТРЕДАКТИРОВАТЬ всё, что попадёт в базу —
 //     счёт, дату, стадион, составы (номера/старт/запас/капитан/вратарь),
-//     должности штаба и судей (выбор из поддерживаемых ролей или
-//     «не включать» — клубные должности вроде «Президента» в матчевом
-//     протоколе международных (UEFA team sheet) отсутствуют), события
-//     (карточка после своей замены помечается «(Не на поле)»), сквозную
-//     заявку (метка «*» со сноской — международная конвенция, у
-//     Наградиона — буква «ф»);
+//     должности штаба и судей, события (карточка после своей замены
+//     помечается «(Не на поле)»), сквозную заявку (метка «*» со
+//     сноской — международная конвенция, у Наградиона — буква «ф»);
 //  3. «Импортировать» — запись; отчёт показывает план/предупреждения.
 //     Если матч уже завершён — кнопка «Вернуть матч в работу и повторить»
 //     (протокол перезапишется, дисциплина пересчитается).
+//
+// v1.0.92 (feedback92 · «протокол матча без штаба»): КАЖДАЯ строка
+//  штаба пишет персону в протокол матча — Наградион перечисляет этих
+//  людей в штабе матча («Президент», «Вице-президент», старые
+//  специальности каталога), значит и здесь они должны быть в штабе.
+//  Один плоский список должностей (системные роли + специальности,
+//  разделения «роль в матче»/«клубная должность» больше нет):
+//  системная роль дополнительно даёт заявку сезона, специальность —
+//  карточку человека. Тёзка выбирается ОДИН раз в блоке «Тёзки»
+//  (в строках — бейдж-индикатор, не второй селект). «Персона в штаб»
+//  доступна всегда, не только при пустом списке.
 //
 // v1.0.65 — ТЁЗКИ (инцидент «Кураков Роман», матч 3917646: два профиля в
 // базе → гол и автогол не записались → матч завершился 1:5 вместо 2:6):
@@ -39,7 +47,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { Globe, Loader2, Play, ClipboardCheck, AlertTriangle, CheckCircle2, RotateCcw, GitMerge, X, Plus, UserRound, UserCheck, ShieldCheck, ShieldAlert } from "lucide-react";
+import { Globe, Loader2, Play, ClipboardCheck, AlertTriangle, CheckCircle2, RotateCcw, GitMerge, X, Plus, UserRound, UserCheck, ShieldAlert } from "lucide-react";
 import { apiPost, useFetch } from "./hooks";
 import type { OverviewDTO } from "./types";
 import type { NagradionProtocol, NagradionMergeSuggestion, NagradionMergeCandidate, NagradionTeamMapping } from "@/lib/nagradion/types";
@@ -482,30 +490,34 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
       else delete p.personRoleCodes[personPickKey(fullName)];
     });
 
-  /** Выпадающий список «чей это профиль» для строки с тёзками; null — ФИО уникально */
-  const pickSelect = (fullName: string) => {
+  /** v1.0.92 (feedback92 №2): тёзка решается ОДИН раз — в блоке «Тёзки»
+   *  сверху. В строках формы — только индикатор: не выбрано (клик ведёт
+   *  к блоку) или выбранный профиль. Раньше в каждой строке штаба стоял
+   *  такой же селект — выглядело как «выбираю заново», и рядом с селектом
+   *  должности было не понять, «кого выбираю: судью или президента» */
+  const pickBadge = (fullName: string) => {
     const group = groupFor(fullName);
     if (!group) return null;
     const cur = pickOf(fullName);
+    if (!cur) {
+      return (
+        <a
+          href="#namesakes"
+          className="shrink-0 rounded border border-violet-400 bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800 hover:bg-violet-100"
+          title="В базе несколько профилей с этим ФИО. Выберите, кто это, в блоке «Тёзки» вверху формы — выбор действует сразу для всех строк с этим ФИО"
+        >
+          тёзка — выбрать ↑
+        </a>
+      );
+    }
+    const c = cur === NEW_PERSON_PICK ? null : group.candidates.find((x) => x.id === cur);
     return (
-      <select
-        className={`h-7 rounded-md border px-1 text-[11px] ${
-          cur === NEW_PERSON_PICK
-            ? "border-emerald-300 bg-emerald-50 font-semibold text-emerald-700"
-            : cur
-              ? "border-violet-200 bg-white"
-              : "border-violet-400 bg-violet-50 font-semibold text-violet-800"
-        }`}
-        value={cur}
-        title="В базе несколько профилей с таким ФИО. Все варианты ниже — УЖЕ СУЩЕСТВУЮЩИЕ профили из базы: строки протокола запишутся на выбранный. Выбор делается один раз и действует для всех строк с этим ФИО (и в составе, и в штабе)"
-        onChange={(e) => setPick(fullName, e.target.value)}
+      <span
+        className="shrink-0 rounded border border-violet-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-violet-700"
+        title={cur === NEW_PERSON_PICK ? "Будет создан новый профиль (изменить — в блоке «Тёзки»)" : c ? `Выбран профиль: ${candidateLabel(c)} (изменить — в блоке «Тёзки»)` : "Профиль выбран (изменить — в блоке «Тёзки»)"}
       >
-        <option value="">тёзки: выберите профиль…</option>
-        {group.candidates.map((c) => (
-          <option key={c.id} value={c.id}>в БД: {candidateLabel(c)}</option>
-        ))}
-        <option value={NEW_PERSON_PICK}>новый профиль — этого человека нет в базе (создастся из протокола)</option>
-      </select>
+        ✓ тёзка{cur === NEW_PERSON_PICK ? ": новый" : ""}
+      </span>
     );
   };
 
@@ -690,20 +702,11 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
       {protocol && (
         <div className="space-y-3">
           <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 text-xs text-emerald-800">
-            <b>Проверьте данные до записи.</b> Шапка матча (счёт, дата, стадион) — перед глазами;
-            составы, события и судьи свёрнуты ниже — раскройте раздел «поправить ▾», только если нужно
+            <b>Проверьте данные до записи.</b> Шапка матча — перед глазами;
+            составы, события и судьи свёрнуты ниже — раскройте «поправить ▾», только если нужно
             что-то изменить. Всё, что в форме, уедет в базу как есть.
-            <span className="mt-1.5 flex items-start gap-1.5 block rounded border border-emerald-200 bg-white/70 px-1.5 py-1">
-              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-              <span>
-                <b>Защита от повторного импорта есть.</b> Импорт идемпотентен: тот же матч
-                (те же команды + тур/дата) не создаёт дубль — протокол <b>перезаписывается</b>
-                (события, составы, бригада), заявки не дублируются, карточки игроков
-                пересчитываются. Случайно нажали «Импортировать» дважды — ничего не сломается:
-                второй прогон обновит те же записи. Завершённый матч перед перезаписью
-                возвращается в работу (кнопка появится в отчёте).
-              </span>
-            </span>
+            Импорт идемпотентен: тот же матч не создаёт дубль — протокол перезаписывается;
+            завершённый матч перед перезаписью вернётся в работу (кнопка в отчёте).
             {suggestions.length > 0 && (
               <span className="mt-1 block font-semibold text-violet-800">
                 <UserCheck className="mr-1 inline h-3.5 w-3.5" />
@@ -713,14 +716,12 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
             )}
           </div>
 
-          {/* Тёзки: v1.0.86 (feedback86 №2) — блок ПЕРЕСОБРАН для простоты.
-              Одна строка на профиль: имя + бейдж группы + роль + дата рождения
-              + «в этом импорте» — и одна кнопка «Это он». Подробности — под
-              «▾». Merge не в лицо: маленькая вторичная ссылка в подвале
-              карточки ФИО. Убраны: двухколоночная сетка, дублирующие
-              подписи «Профиль в базе — уже существует», длинные абзацы. */}
+          {/* Тёзки: v1.0.86 → v1.0.92 (feedback92 №2): ЕДИНСТВЕННОЕ место
+              выбора профиля тёзки — этот блок. В строках формы — только
+              бейдж-индикатор (pickBadge): раньше селект повторялся в каждой
+              строке и выглядел как второй, отдельный выбор. */}
           {suggestions.length > 0 && (
-            <div className="space-y-2 rounded-lg border border-violet-200 bg-violet-50 p-3">
+            <div id="namesakes" className="scroll-mt-2 space-y-2 rounded-lg border border-violet-200 bg-violet-50 p-3">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-violet-700">
                 <UserCheck className="h-3.5 w-3.5" /> Тёзки — выберите, кто это ({suggestions.length})
               </p>
@@ -1094,7 +1095,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                         <tr className="border-b border-zinc-100 text-left text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
                           <th className="w-16 py-1 pr-1">№</th>
                           <th className="py-1">Игрок</th>
-                          <th className="py-1">Профиль (тёзки)</th>
+                          <th className="py-1">Тёзка</th>
                           <th className="w-20 py-1">Состав</th>
                           <th className="w-8 py-1 text-center" title="Капитан">К</th>
                           <th className="w-8 py-1 text-center" title="Вратарь">ВР</th>
@@ -1132,7 +1133,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                                   )}
                                 </span>
                               </td>
-                              <td className="py-0.5">{pickSelect(pl.name)}</td>
+                              <td className="py-0.5">{pickBadge(pl.name)}</td>
                               <td className="py-0.5">
                                 <select
                                   className="h-7 w-full rounded-md border border-zinc-200 bg-white px-1"
@@ -1181,18 +1182,23 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                     <Plus className="mr-1 h-3 w-3" /> игрок
                   </Button>
 
-                {/* штаб — v1.0.90 (feedback90): «ФИО — Роль», минимум
-                    информации. Дефолт — НЕ «не включать»: системная роль
-                    по должности, существующая специальность из каталога
-                    или «создать» (зелёная) — включаем всех. */}
-                {team.officials.length > 0 && (
-                  <div className="mt-3 border-t border-zinc-100 pt-2">
-                    <p className="mb-1 text-[11px] font-semibold text-zinc-500">
-                      Штаб
-                      <span className="font-normal text-zinc-400"> («роль в матче» — обычные должности протокола (тренер, представитель, врач…): запишутся в протокол и заявку сезона; «клубная должность» — Президент и т.п.: только на карточку человека, в протокол не входит)</span>
-                    </p>
-                    <div className="space-y-0.5">
-                      {team.officials.map((off, i) => {
+                {/* штаб — v1.0.90 → v1.0.92 (feedback92 №1/№4): ОДИН плоский
+                    список должностей: «роль в матче» и «клубная должность»
+                    больше не разделены. КАЖДАЯ строка штаба пишется в протокол
+                    матча; роли из начала списка дополнительно дают заявку
+                    сезона, специальности каталога (ниже) — карточку человека.
+                    Дефолт — НЕ «не включать»: автомаппинг → специальность из
+                    каталога → «создать» (зелёная). Специальности, чьё имя
+                    совпадает с системной ролью (наследие старых импортов:
+                    «Начальник команды», «Официальный представитель»), из
+                    списка скрыты — системная роль покрывает их. */}
+                <div className="mt-3 border-t border-zinc-100 pt-2">
+                  <p className="mb-1 text-[11px] font-semibold text-zinc-500">Штаб</p>
+                  <div className="space-y-0.5">
+                    {(() => {
+                      const sysNames = new Set(STAFF_ROLE_OPTIONS.map((r) => r.name.toLowerCase()));
+                      const customOpts = customRoles.filter((r) => !sysNames.has(r.name.trim().toLowerCase()));
+                      return team.officials.map((off, i) => {
                         const auto = staffRoleOf(off.role);
                         const pv = personsPreview.find((p) => p.key === personPickKey(off.fullName));
                         // предвыбор: автомаппинг → специальность из каталога → создание
@@ -1204,29 +1210,26 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                             <UserRound className="h-3.5 w-3.5 shrink-0 text-zinc-300" />
                             <Input
                               value={off.fullName}
+                              placeholder="ФИО"
                               onChange={(e) => patch((p) => { p.teams[side].officials[i].fullName = e.target.value; })}
                               className="h-7 w-44 flex-1"
                             />
-                            {pickSelect(off.fullName)}
+                            {pickBadge(off.fullName)}
                             <select
                               className={`h-7 rounded-md border px-1 ${isNew ? "border-emerald-300 bg-emerald-50 font-semibold text-emerald-700" : "border-zinc-200 bg-white"}`}
                               value={val}
-                              title="«Роль в матче» — человек попадёт в протокол и заявку сезона (выбор по умолчанию для должностей из протокола). «Клубная должность» — Президент и т.п., записывается на карточку человека, в протокол матча не входит. «Создать» — такой клубной должности нет в базе, она будет добавлена в каталог ролей"
+                              title="Все должности пишутся в протокол матча (штаб). Роли из начала списка дополнительно дают заявку сезона; специальности каталога (ниже) — записываются и на карточку человека. «Создать» — новой специальности в каталоге нет, она будет добавлена. «Не включать» — не записывать строку"
                               onChange={(e) => patch((p) => { p.teams[side].officials[i].roleCode = e.target.value; })}
                             >
-                              <optgroup label="роль в матче (протокол + заявка сезона)">
-                                {STAFF_ROLE_OPTIONS.map((r) => (
-                                  <option key={r.code} value={r.code}>{r.name}</option>
-                                ))}
-                              </optgroup>
-                              <optgroup label="клубная должность (на карточку человека)">
-                                {customRoles.map((r) => (
-                                  <option key={r.code} value={r.code}>{r.name}</option>
-                                ))}
-                                <option value="new" className="text-emerald-700">
-                                  {off.role.trim() ? `＋ создать «${off.role.trim()}»` : "＋ создать новую…"}
-                                </option>
-                              </optgroup>
+                              {STAFF_ROLE_OPTIONS.map((r) => (
+                                <option key={r.code} value={r.code}>{r.name}</option>
+                              ))}
+                              {customOpts.map((r) => (
+                                <option key={r.code} value={r.code}>{r.name}</option>
+                              ))}
+                              <option value="new" className="text-emerald-700">
+                                {off.role.trim() ? `＋ создать «${off.role.trim()}»` : "＋ создать новую…"}
+                              </option>
                               {val.startsWith("c:") && !customRoles.some((r) => r.code === val) && (
                                 <option value={val}>{off.role.trim() || val}</option>
                               )}
@@ -1238,7 +1241,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                                 placeholder="название специальности"
                                 onChange={(e) => patch((p) => { p.teams[side].officials[i].role = e.target.value; })}
                                 className="h-7 w-40 text-emerald-700"
-                                title="Название новой специальности — будет создана в каталоге ролей и добавлена к персоне"
+                                title="Название новой специальности — будет создана в каталоге ролей, записана в протокол матча и на карточку персоны"
                               />
                             )}
                             <button
@@ -1250,18 +1253,19 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                             </button>
                           </div>
                         );
-                      })}
-                    </div>
+                      });
+                    })()}
                   </div>
-                )}
-                {team.officials.length === 0 && (
+                  {/* v1.0.92 (feedback92 №4): добавить персону в штаб можно
+                      всегда, а не только при пустом списке (например,
+                      вручную вписать не попавшего в протокол человека) */}
                   <Button
                     size="sm" variant="ghost" className="h-7 text-[11px] text-zinc-400"
                     onClick={() => patch((p) => { p.teams[side].officials.push({ fullName: "", role: "Тренер" }); })}
                   >
-                    <Plus className="mr-1 h-3 w-3" /> штаб
+                    <Plus className="mr-1 h-3 w-3" /> персона в штаб
                   </Button>
-                )}
+                </div>
                 </div>
               </details>
             );
@@ -1341,7 +1345,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                                   value={ev.author?.name ?? ""} placeholder="автор" onChange={(e) => patch((p) => { p.events[i].author = { name: e.target.value }; })}
                                   className="h-7 min-w-0 flex-1"
                                 />
-                                {ev.author && pickSelect(ev.author.name)}
+                                {ev.author && pickBadge(ev.author.name)}
                                 {offPitch && (
                                   <span className="shrink-0 text-[11px] text-zinc-400" title="Игрок уже заменён (не на поле)">
                                     (Не на поле)
@@ -1398,7 +1402,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                         onChange={(e) => patch((p) => { p.referees[i].role = e.target.value; })}
                         className="h-7 w-36 text-zinc-400"
                       />
-                      {pickSelect(ref.fullName)}
+                      {pickBadge(ref.fullName)}
                       <select
                         className={`h-7 rounded-md border px-1 ${auto || ref.roleCode !== undefined ? "border-zinc-200 bg-white" : "border-amber-300 bg-amber-50"}`}
                         value={ref.roleCode ?? auto}

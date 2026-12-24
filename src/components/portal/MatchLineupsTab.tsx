@@ -59,6 +59,9 @@ export interface LineupRow {
    *  это «играющий сотрудник» (числится и в составе, и в штабе),
    *  у заявки-штаба — переопределение роли на матч */
   staffRole?: string | null;
+  /** v1.0.92 (feedback92): готовая подпись должности-специальности
+   *  каталога («Президент») — для staffRole вида «c:<id>» */
+  staffRoleLabel?: string | null;
   /** v1.0.64 (Наградион, сквозная заявка): игрок заявлен за ДРУГУЮ
    *  команду — метка «*» со сноской (на Наградионе — буква «ф») */
   crossFromLabel?: string | null;
@@ -109,15 +112,15 @@ function buildSide(m: LineupsMatch, team: TeamRef): SideData {
  *  «Основной состав» → «Запасные» → «Штаб».
  *  v1.0.54 (feedback54 №9): счётчики количества (· 11, · 9, · 3) убраны —
  *  глазу легче, цифры считаются в протоколе, а не в подписи секции. */
-function sideSections(s: SideData): { title: string; rows: LineupRow[] }[] {
+function sideSections(s: SideData): { title: string; rows: LineupRow[]; staff?: boolean }[] {
   if (s.legacy) {
     return [{ title: "Состав (заявка)", rows: s.rows }];
   }
-  const list: { title: string; rows: LineupRow[] }[] = [
+  const list: { title: string; rows: LineupRow[]; staff?: boolean }[] = [
     { title: "Основной состав", rows: s.starters },
   ];
   if (s.bench.length > 0) list.push({ title: "Запасные", rows: s.bench });
-  if (s.staff.length > 0) list.push({ title: "Штаб", rows: s.staff });
+  if (s.staff.length > 0) list.push({ title: "Штаб", rows: s.staff, staff: true });
   return list;
 }
 
@@ -147,7 +150,7 @@ export default function MatchLineupsTab({ m }: { m: LineupsMatch }) {
   // секции зеркальной таблицы: сторона i-я секция хозяев ↔ i-я гостей
   const homeSecs = sideSections(home);
   const awaySecs = sideSections(away);
-  const merged: { homeTitle: string; awayTitle: string; homeRows: LineupRow[]; awayRows: LineupRow[] }[] = [];
+  const merged: { homeTitle: string; awayTitle: string; homeRows: LineupRow[]; awayRows: LineupRow[]; staffHome: boolean; staffAway: boolean }[] = [];
   for (let i = 0; i < Math.max(homeSecs.length, awaySecs.length); i++) {
     const hr = homeSecs[i]?.rows ?? [];
     const ar = awaySecs[i]?.rows ?? [];
@@ -157,6 +160,10 @@ export default function MatchLineupsTab({ m }: { m: LineupsMatch }) {
       awayTitle: awaySecs[i]?.title ?? "",
       homeRows: hr,
       awayRows: ar,
+      // v1.0.92: флаг секции-штаба — строки штаба рендерятся StaffCell
+      // (аватар + имя + ДОЛЖНОСТЬ), даже если роль — специальность «c:<id>»
+      staffHome: !!homeSecs[i]?.staff,
+      staffAway: !!awaySecs[i]?.staff,
     });
   }
 
@@ -215,8 +222,12 @@ export default function MatchLineupsTab({ m }: { m: LineupsMatch }) {
               return (
                 <div key={`${h?.id ?? "h"}-${a?.id ?? "a"}-${i}`} className={cn(ROW_GRID, "border-t border-sline/40")}>
                   <span className="col-start-1 py-1.5 text-center tabular text-xs leading-none text-ink3">{h?.number ?? (h ? "—" : "")}</span>
-                  <PlayerCell l={h} m={m} showMarks={showMarks} side="left" className="col-start-2" />
-                  <PlayerCell l={a} m={m} showMarks={showMarks} side="right" className="col-start-3" />
+                  {sec.staffHome
+                    ? (h ? <StaffCell l={h} side="left" className="col-start-2" /> : <span className="col-start-2" />)
+                    : <PlayerCell l={h} m={m} showMarks={showMarks} side="left" className="col-start-2" />}
+                  {sec.staffAway
+                    ? (a ? <StaffCell l={a} side="right" className="col-start-3" /> : <span className="col-start-3" />)
+                    : <PlayerCell l={a} m={m} showMarks={showMarks} side="right" className="col-start-3" />}
                   <span className="col-start-4 py-1.5 text-center tabular text-xs leading-none text-ink3">{a?.number ?? (a ? "—" : "")}</span>
                 </div>
               );
@@ -262,7 +273,9 @@ export default function MatchLineupsTab({ m }: { m: LineupsMatch }) {
                 {sec.rows.map((l) => (
                   <div key={l.id} className="flex items-start gap-2 border-t border-sline/40">
                     <span className="w-6 shrink-0 py-1.5 text-center tabular text-xs leading-none text-ink3">{l.number ?? "—"}</span>
-                    <PlayerCell l={l} m={m} showMarks={showMarks} side="left" stackMarks className="min-w-0 flex-1" />
+                    {sec.staff
+                      ? <StaffCell l={l} side="left" className="min-w-0 flex-1" />
+                      : <PlayerCell l={l} m={m} showMarks={showMarks} side="left" stackMarks className="min-w-0 flex-1" />}
                   </div>
                 ))}
               </Fragment>
@@ -369,10 +382,12 @@ function PlayerCell({
 }
 
 /** Ячейка сотрудника штаба: аватар + имя + роль (у гостей — зеркально).
- *  v1.0.55: роль — должность на этот матч (staffRole) либо роль заявки */
+ *  v1.0.55: роль — должность на этот матч (staffRole) либо роль заявки.
+ *  v1.0.92: специальности каталога («c:<id>» → «Президент») приходят
+ *  готовой подписью staffRoleLabel */
 function StaffCell({ l, side, className }: { l: LineupRow; side: "left" | "right"; className?: string }) {
   const roleCode = l.staffRole ?? l.regRole;
-  const role = REGISTRATION_ROLE_LABELS[roleCode] ?? roleCode;
+  const role = l.staffRoleLabel ?? REGISTRATION_ROLE_LABELS[roleCode] ?? roleCode;
   return (
     <button
       className={cn("flex min-w-0 items-center gap-2 py-1.5 text-left", side === "right" && "justify-end", className)}

@@ -229,19 +229,15 @@ export async function findPersonCandidates(
 /** Карточки кандидатов для сравнения: команды по заявкам, роли, дата рождения, история */
 /**
  * v1.0.89 (feedback89 · «специальность "не включать"»): специальность
- * штаба из должности источника. «Президент» и другие клубные должности
- * не входят в матчевый протокол, но ПЕРСОНА и её специальность должны
- * попасть в базу: каталог CustomRole пополняется (или используется
- * существующая), код «c:<id>» добавляется персоне. Существующей персоне
- * специальность не дублируется. Пустая должность — пусто.
- * Возвращает имя специальности и была ли она ДОБАВЛЕНА персоне
- * (для панели: зелёным — что создастся).
+ * штаба из должности источника. Пустая должность — пусто.
+ * Возвращает код «c:<id>», имя и была ли она ДОБАВЛЕНА персоне
+ * (v1.0.92: код нужен и для записи должности в протокол матча).
  */
 export async function ensureStaffSpecialty(
   tx: PrismaTypes.TransactionClient,
   personId: string,
   label: string
-): Promise<{ name: string; added: boolean } | null> {
+): Promise<{ code: string; name: string; added: boolean } | null> {
   const clean = label.trim();
   if (!clean) return null;
   const dup = await tx.customRole.findFirst({
@@ -251,21 +247,19 @@ export async function ensureStaffSpecialty(
   const code = CUSTOM_ROLE_PREFIX + role.id;
   const person = await tx.person.findUnique({ where: { id: personId }, select: { roles: true } });
   if (!person) return null;
-  if (person.roles.includes(code)) return { name: role.name, added: false };
+  if (person.roles.includes(code)) return { code, name: role.name, added: false };
   await tx.person.update({ where: { id: personId }, data: { roles: [...person.roles, code] } });
-  return { name: role.name, added: true };
+  return { code, name: role.name, added: true };
 }
 
 /**
- * v1.0.90 (feedback90 · «ФИО — Роль», включать всех): роль штаба одним
- * резолвером для превью, составов и заявок.
- *   system  — код из STAFF_ROLE_CODES: запись в протокол + заявка сезона;
- *   custom  — существующая специальность «c:<id>» из каталога: на карточку;
- *   new     — специальности в каталоге нет: создаётся автоматически из
- *             должности источника и добавляется в базу ролей;
- *   none    — «не включать»: персона импортируется без ролей.
- * Автомаппинг (roleCode не задан): системная роль по названию должности →
- * специальность из каталога → создание новой из должности.
+ * v1.0.90 → v1.0.92 (feedback92 · «протокол без штаба»): роль штаба
+ * одним резолвером для превью, составов и заявок. КАЖДАЯ строка штаба
+ * пишет персону в протокол матча (LineupEntry). Различие — только в
+ * доп-эффекте: system — заявка сезона; custom/new — специальность на
+ * карточку человека. Раньше спец-должности («Президент», старые
+ * c:-«Начальник команды») в протокол не писались вовсе — штаб матча
+ * получался пустым.
  */
 export type ResolvedStaffRole =
   | { kind: "system"; code: string }
@@ -302,14 +296,14 @@ async function attachCustomSpecialty(
   tx: PrismaTypes.TransactionClient,
   personId: string,
   code: string
-): Promise<{ name: string; added: boolean } | null> {
+): Promise<{ code: string; name: string; added: boolean } | null> {
   const role = await tx.customRole.findFirst({ where: { id: code.slice(CUSTOM_ROLE_PREFIX.length) } });
   if (!role) return null;
   const person = await tx.person.findUnique({ where: { id: personId }, select: { roles: true } });
   if (!person) return null;
-  if (person.roles.includes(code)) return { name: role.name, added: false };
+  if (person.roles.includes(code)) return { code, name: role.name, added: false };
   await tx.person.update({ where: { id: personId }, data: { roles: [...person.roles, code] } });
-  return { name: role.name, added: true };
+  return { code, name: role.name, added: true };
 }
 
 async function candidateBriefs(  tx: PrismaTypes.TransactionClient,
@@ -377,8 +371,8 @@ function personWillInProtocol(
     }
     for (const off of team.officials) {
       if (personPickKey(off.fullName) !== key) continue;
-      // v1.0.90: системная роль — протокол+заявка; специальность (c:<id> или
-      // «new») — на карточку; "" — не включён(а)
+      // v1.0.92: КАЖДАЯ строка штаба — в протокол; системная роль —
+      // дополнительно заявка, специальность — карточка персоны
       const sys =
         off.roleCode !== undefined
           ? off.roleCode && REGISTRATION_ROLE_CODES.includes(off.roleCode)
@@ -386,7 +380,7 @@ function personWillInProtocol(
             : null
           : (NAGRADION_STAFF_ROLE_MAP[off.role.trim().toLowerCase()] ?? null);
       appearances.push(
-        `штаб (${team.name}): ${off.role.trim() || "без должности"}${sys ? ` → ${REGISTRATION_ROLE_LABELS[sys] ?? sys}` : off.roleCode === "" ? " — не включён(а)" : " — клубная должность на карточку"}`
+        `штаб (${team.name}): ${off.role.trim() || "без должности"}${sys ? ` → ${REGISTRATION_ROLE_LABELS[sys] ?? sys}` : off.roleCode === "" ? " — не включён(а)" : " — в протокол и на карточку (без заявки)"}`
       );
       if (sys) registration = { team: team.name, role: sys };
     }
@@ -1109,10 +1103,12 @@ async function runApply(
             resolvedPlayersByTeam[side].push({ personId, player: p });
           }
           for (const off of team.officials) {
-            // v1.0.90 (feedback90 · «ФИО — Роль», включать всех): системная
-            // роль — в протокол; специальность (существующая или «new» —
-            // создаётся автоматически) — на карточку персоны и в базу
-            // ролей; «не включать» — персона без ролей.
+            // v1.0.92 (feedback92 · «протокол без штаба»): КАЖДАЯ строка
+            // штаба пишется в протокол матча (LineupEntry) — Наградион
+            // перечисляет этих людей в штабе матча, значит они должны быть
+            // в штабе и здесь. Доп-эффект по виду роли: системная — заявка
+            // сезона; специальность (существующая или созданная) — карточка
+            // персоны. «Не включать» — персона без строки протокола.
             const sr = await resolveStaffRole(tx, off);
             const res = await resolvePerson(`${side}:staff:${off.fullName}`, off.fullName, "staff", sr.kind === "system" ? { roleCode: sr.code } : undefined);
             const personId = pid(res);
@@ -1121,30 +1117,33 @@ async function runApply(
               if (blocksCompletion(res)) r.unmapped.persons++;
               continue;
             }
+            if (sr.kind === "none") continue; // «не включать»
+            let staffCode: string | null = null;
             if (sr.kind === "system") {
-              if (seen.has(personId)) continue; // играющий сотрудник уже в составе
+              staffCode = sr.code;
+            } else {
+              const spec = sr.kind === "custom"
+                ? await attachCustomSpecialty(tx, personId, sr.code)
+                : await ensureStaffSpecialty(tx, personId, sr.label);
+              if (spec) {
+                staffCode = spec.code;
+                r.actions.push({
+                  kind: "person",
+                  name: off.fullName,
+                  status: spec.added ? "created" : "exists",
+                  message: `специальность «${spec.name}»${spec.added ? (sr.kind === "new" ? " — создана" : " — добавлена") : " уже есть"}`,
+                });
+              }
+            }
+            if (!staffCode) continue;
+            // «играющий сотрудник» (игрок состава с должностью): должность
+            // дописывается в его строку состава, второй строки не создаём
+            const existing = seen.has(personId) ? entries.find((e) => e.personId === personId) : undefined;
+            if (existing) {
+              if (!existing.staffRole) existing.staffRole = staffCode;
+            } else {
               seen.add(personId);
-              entries.push({ matchId, teamId, personId, isStarter: false, isCaptain: false, number: null, staffRole: sr.code });
-            } else if (sr.kind === "custom") {
-              const spec = await attachCustomSpecialty(tx, personId, sr.code);
-              if (spec) {
-                r.actions.push({
-                  kind: "person",
-                  name: off.fullName,
-                  status: spec.added ? "created" : "exists",
-                  message: `специальность «${spec.name}»${spec.added ? " — добавлена" : " уже есть"}`,
-                });
-              }
-            } else if (sr.kind === "new") {
-              const spec = await ensureStaffSpecialty(tx, personId, sr.label);
-              if (spec) {
-                r.actions.push({
-                  kind: "person",
-                  name: off.fullName,
-                  status: spec.added ? "created" : "exists",
-                  message: `специальность «${spec.name}»${spec.added ? " — создана" : " уже есть"}`,
-                });
-              }
+              entries.push({ matchId, teamId, personId, isStarter: false, isCaptain: false, number: null, staffRole: staffCode });
             }
           }
           if (entries.length > 0) await tx.lineupEntry.createMany({ data: entries });

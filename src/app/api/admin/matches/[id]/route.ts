@@ -12,7 +12,7 @@ import { validateEvent, completeMatch, resetMatch, assignWalkover, computeScore,
 import { assertNotSuspended } from "@/lib/engine/discipline";
 import { assertRefereeAssignmentAllowed } from "@/lib/engine/conflicts";
 import { assertMatchInScope } from "@/lib/scope";
-import { MATCH_OFFICIAL_ROLE_CODES, REFEREE_CONFLICT_CODES, roleName as officialRoleName } from "@/lib/roles";
+import { MATCH_OFFICIAL_ROLE_CODES, REFEREE_CONFLICT_CODES, roleName as officialRoleName, CUSTOM_ROLE_PREFIX } from "@/lib/roles";
 import { isStaffRole, STAFF_ROLE_CODES } from "@/lib/registration-roles";
 
 async function assertMatchAccess(matchId: string) {
@@ -229,19 +229,28 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
         // v1.0.55 (feedback55 №4) · валидация должностей штаба матча: код из
         // единого списка lib/registration-roles.ts (STAFF_ROLE_CODES, без
-        // PLAYER); должность — только участнику протокола; null/"" — сброс
+        // PLAYER) ИЛИ специальность каталога «c:<id>» (v1.0.92, feedback92:
+        // импорт Наградиона пишет специальности в протокол матча — ручной
+        // редактор должен сохранять их, а не отклонять); должность — только
+        // участнику протокола; null/"" — сброс
         const staffRoleMap = new Map<string, string>();
         if (Array.isArray((body as { staffRoles?: unknown }).staffRoles)) {
+          const customIds = new Set((await db.customRole.findMany({ select: { id: true } })).map((c) => c.id));
           for (const row of (body as { staffRoles: { personId?: unknown; role?: unknown }[] }).staffRoles) {
             if (!row || typeof row.personId !== "string") continue;
             if (row.role === null || row.role === undefined || row.role === "") continue;
-            if (typeof row.role !== "string" || !isStaffRole(row.role)) {
-              throw new HttpError(422, `Должность в штабе «${String(row.role)}» не распознана. Допустимо: ${STAFF_ROLE_CODES.join(", ")}`);
+            if (typeof row.role !== "string") {
+              throw new HttpError(422, `Должность в штабе «${String(row.role)}» не распознана. Допустимо: ${STAFF_ROLE_CODES.join(", ")} или специальность из каталога (${CUSTOM_ROLE_PREFIX}<id>)`);
+            }
+            const role = row.role.trim();
+            const isCustom = role.startsWith(CUSTOM_ROLE_PREFIX) && customIds.has(role.slice(CUSTOM_ROLE_PREFIX.length));
+            if (!isStaffRole(role) && !isCustom) {
+              throw new HttpError(422, `Должность в штабе «${role}» не распознана. Допустимо: ${STAFF_ROLE_CODES.join(", ")} или специальность из каталога (${CUSTOM_ROLE_PREFIX}<id>)`);
             }
             if (!uniqueIds.includes(row.personId)) {
               throw new HttpError(422, `Штаб: ${nameOf.get(row.personId) ?? row.personId} не в составе этого матча`);
             }
-            staffRoleMap.set(row.personId, row.role.trim());
+            staffRoleMap.set(row.personId, role);
           }
         }
 

@@ -27,7 +27,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { toast } from "sonner";
 import { Ban, CalendarClock, CheckCircle2, Hash, Users, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { apiPost } from "./hooks";
+import { apiPost, useFetch } from "./hooks";
 import { STARTER_LIMITS, REGISTRATION_ROLE_LABELS } from "@/lib/labels";
 import { STAFF_ROLE_OPTIONS } from "@/lib/registration-roles";
 import type { SessionUserDTO } from "./types";
@@ -145,6 +145,15 @@ function TeamLineupCard({ matchId, data, side, limit, overrides, setOverrides, b
   // v1.0.55 · форма «+ добавить в штаб»: кандидат + должность
   const [staffAddId, setStaffAddId] = useState("");
   const [staffAddRole, setStaffAddRole] = useState("ASSISTANT_COACH");
+  // v1.0.92 (feedback92): специальности каталога — должности штаба НА
+  // МАТЧ наряду с системными ролями: импорт Наградиона пишет в
+  // LineupEntry.staffRole и коды «c:<id>» («Президент»), редактор
+  // показывает и сохраняет их, а не откатывает к системным
+  const { data: customRolesData } = useFetch<{ customRoles: { id: string; code: string; name: string }[] }>("/api/admin/customroles");
+  const staffOptions = [
+    ...STAFF_ROLE_OPTIONS,
+    ...(customRolesData?.customRoles ?? []).map((r) => ({ code: r.code, name: r.name })),
+  ];
   const players = useMemo(
     () => eligibleSide.filter((p) => p.regRole === "PLAYER"),
     [eligibleSide]
@@ -397,7 +406,7 @@ function TeamLineupCard({ matchId, data, side, limit, overrides, setOverrides, b
       };
     });
     toast.success(
-      `${person.name} — ${STAFF_ROLE_OPTIONS.find((o) => o.code === staffAddRole)?.name ?? staffAddRole}${
+      `${person.name} — ${staffOptions.find((o) => o.code === staffAddRole)?.name ?? staffAddRole}${
         person.regRole === "PLAYER" ? " (игрок — числится и в составе, и в штабе)" : ""
       }`
     );
@@ -674,10 +683,10 @@ function TeamLineupCard({ matchId, data, side, limit, overrides, setOverrides, b
                       value={role ?? ""}
                       onChange={(e) => setStaffRole(p.personId, e.target.value || null)}
                       className="h-7 shrink-0 rounded-md border border-zinc-200 bg-white px-1.5 text-xs"
-                      title="Должность в штабе на этот матч"
+                      title="Должность в штабе на этот матч. Специальности (внизу списка) пишутся и на карточку человека"
                     >
                       <option value="">— без должности —</option>
-                      {STAFF_ROLE_OPTIONS.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
+                      {staffOptions.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
                     </select>
                     <button
                       onClick={() => setStaffRole(p.personId, null)}
@@ -744,9 +753,9 @@ function TeamLineupCard({ matchId, data, side, limit, overrides, setOverrides, b
                         value={effStaffRole(p.personId) ?? p.regRole}
                         onChange={(e) => setStaffRole(p.personId, e.target.value || null)}
                         className="h-7 shrink-0 rounded-md border border-zinc-200 bg-white px-1.5 text-xs"
-                        title="Должность в штабе на этот матч (по умолчанию — роль из заявки)"
+                        title="Должность в штабе на этот матч (по умолчанию — роль из заявки). Специальности (внизу списка) пишутся и на карточку человека"
                       >
-                        {STAFF_ROLE_OPTIONS.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
+                        {staffOptions.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
                       </select>
                     ) : (
                       <Badge variant="outline" className="shrink-0 border-zinc-200 font-normal text-zinc-500">
@@ -783,9 +792,9 @@ function TeamLineupCard({ matchId, data, side, limit, overrides, setOverrides, b
               value={staffAddRole}
               onChange={(e) => setStaffAddRole(e.target.value)}
               className="h-8 rounded-md border border-zinc-200 bg-white px-2 text-sm"
-              title="Должность на этот матч"
+              title="Должность на этот матч. Специальности (внизу списка) пишутся и на карточку человека"
             >
-              {STAFF_ROLE_OPTIONS.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
+              {staffOptions.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
             </select>
             <Button size="sm" variant="outline" className="h-8 border-zinc-200 px-2.5 text-xs" disabled={!staffAddId} onClick={addStaffToMatch}>
               <Users className="mr-1 h-3 w-3 text-emerald-600" /> В штаб
