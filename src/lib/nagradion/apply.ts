@@ -329,6 +329,10 @@ async function candidateBriefs(  tx: PrismaTypes.TransactionClient,
       teams: regs.map((x) => x.team.name),
       roles: p.roles,
       birthDate: p.birthDate ? p.birthDate.toISOString().slice(0, 10) : null,
+      // v1.0.91 (feedback91): когда профиль заведён — различение тёзок
+      // без даты рождения и истории («дата рождения не указана · истории
+      // нет» × 2 в селекте ничего не говорит)
+      createdAt: p.createdAt.toISOString().slice(0, 10),
       events,
       lineups,
       // v1.0.85 (feedback85 №1б): что ДАННЫЙ импорт сделает с профилем —
@@ -382,7 +386,7 @@ function personWillInProtocol(
             : null
           : (NAGRADION_STAFF_ROLE_MAP[off.role.trim().toLowerCase()] ?? null);
       appearances.push(
-        `штаб (${team.name}): ${off.role.trim() || "без должности"}${sys ? ` → ${sys}` : off.roleCode === "" ? " — не включён(а)" : " — специальность на карточку"}`
+        `штаб (${team.name}): ${off.role.trim() || "без должности"}${sys ? ` → ${REGISTRATION_ROLE_LABELS[sys] ?? sys}` : off.roleCode === "" ? " — не включён(а)" : " — клубная должность на карточку"}`
       );
       if (sys) registration = { team: team.name, role: sys };
     }

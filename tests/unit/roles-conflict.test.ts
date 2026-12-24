@@ -88,18 +88,21 @@ describe("Судейский корпус · единая роль (v1.0.34)", (
     expect(roleName("c:abc")).toBe("c:abc");
   });
 
-  test("карточных ролей — 14: 12 команда + 1 корпус + 1 медицина (v1.0.52: + Директор; v1.0.55: + Начальник команды)", () => {
-    expect(SYSTEM_ROLES).toHaveLength(14);
+  test("карточных ролей — 15: 13 команда + 1 корпус + 1 медицина (v1.0.52: + Директор; v1.0.55: + Начальник команды; v1.0.91: + Официальный представитель)", () => {
+    expect(SYSTEM_ROLES).toHaveLength(15);
     for (const r of SYSTEM_ROLES) {
       expect(["team", "officials", "medicine"]).toContain(r.group);
     }
-    expect(SYSTEM_ROLES.filter((r) => r.group === "team")).toHaveLength(12);
+    expect(SYSTEM_ROLES.filter((r) => r.group === "team")).toHaveLength(13);
     expect(SYSTEM_ROLES.filter((r) => r.group === "officials")).toHaveLength(1);
     expect(SYSTEM_ROLES.filter((r) => r.group === "medicine")).toHaveLength(1);
     // v1.0.52: роль «Директор» — заявочная административная роль
     expect(SYSTEM_ROLES.find((r) => r.code === "DIRECTOR")?.name).toBe("Директор");
     // v1.0.55 (feedback55 №4): «Начальник команды» — для заявки и штаба матча
     expect(SYSTEM_ROLES.find((r) => r.code === "TEAM_MANAGER")?.name).toBe("Начальник команды");
+    // v1.0.91 (feedback91): «Официальный представитель» — стандартная
+    // должность протокола Наградиона, системная роль команды
+    expect(SYSTEM_ROLES.find((r) => r.code === "REPRESENTATIVE")?.name).toBe("Официальный представитель");
   });
 
   // ============================================================

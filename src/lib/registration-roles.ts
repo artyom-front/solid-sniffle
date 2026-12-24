@@ -23,6 +23,7 @@ export const REGISTRATION_ROLE_OPTIONS = [
   { code: "ADMINISTRATOR", name: "Администратор" },
   { code: "TEAM_MANAGER", name: "Начальник команды" },
   { code: "DIRECTOR", name: "Директор" },
+  { code: "REPRESENTATIVE", name: "Официальный представитель" },
   { code: "DELEGATE", name: "Делегат" },
   { code: "DOCTOR", name: "Врач" },
   { code: "MASSEUR", name: "Массажист" },

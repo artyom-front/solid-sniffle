@@ -46,6 +46,7 @@ export const REGISTRATION_ROLE_LABELS: Record<string, string> = {
   TEAM_MANAGER: "Начальник команды",
   DIRECTOR: "Директор",
   DELEGATE: "Делегат",
+  REPRESENTATIVE: "Официальный представитель",
   ADMINISTRATOR: "Администратор",
   MASSEUR: "Массажист",
   DOCTOR: "Врач",

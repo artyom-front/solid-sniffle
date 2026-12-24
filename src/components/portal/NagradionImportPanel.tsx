@@ -163,6 +163,8 @@ function candidateLabel(c: NagradionMergeCandidate): string {
   if (c.events) history.push(`событий: ${c.events}`);
   if (c.lineups) history.push(`матчей в составе: ${c.lineups}`);
   if (history.length === 0) history.push("истории нет");
+  // v1.0.91: дата заведения — последний признак для «пустых» тёзок
+  if (c.createdAt) history.push(`заведён ${c.createdAt.slice(0, 10).split("-").reverse().join(".")}`);
   return `${parts.join(" · ")} · ${history.join(", ")}`;
 }
 
@@ -495,14 +497,14 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
               : "border-violet-400 bg-violet-50 font-semibold text-violet-800"
         }`}
         value={cur}
-        title="В базе несколько профилей с таким ФИО — укажите, какой из них этот человек (или создайте новый)"
+        title="В базе несколько профилей с таким ФИО. Все варианты ниже — УЖЕ СУЩЕСТВУЮЩИЕ профили из базы: строки протокола запишутся на выбранный. Выбор делается один раз и действует для всех строк с этим ФИО (и в составе, и в штабе)"
         onChange={(e) => setPick(fullName, e.target.value)}
       >
-        <option value="">тёзки: выберите профиль</option>
+        <option value="">тёзки: выберите профиль…</option>
         {group.candidates.map((c) => (
-          <option key={c.id} value={c.id}>{candidateLabel(c)}</option>
+          <option key={c.id} value={c.id}>в БД: {candidateLabel(c)}</option>
         ))}
-        <option value={NEW_PERSON_PICK}>другой человек — создать профиль</option>
+        <option value={NEW_PERSON_PICK}>новый профиль — этого человека нет в базе (создастся из протокола)</option>
       </select>
     );
   };
@@ -742,6 +744,13 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                         в базе {s.candidates.length} проф.{s.candidates.length === 2 ? "а" : "ей"} — кто из них этот человек?
                       </span>
                     </div>
+                    {/* v1.0.91 (feedback91 №1): главный вопрос был «какой профиль
+                        уже существует в БД, а какой добавляется из протокола» —
+                        все карточки ниже ИЗ БАЗЫ, из протокола ничего не видно */}
+                    <p className="mt-0.5 text-[10px] leading-snug text-zinc-400">
+                      Профили ниже — уже существующие в базе (это НЕ люди из протокола): строки матча запишутся на выбранный.
+                      Если этого человека среди них нет — «Другой человек — новый профиль» создаст карточку из протокола.
+                    </p>
 
                     {/* Строки-кандидаты: клик по строке = выбор профиля.
                         Строка несёт ВСЁ для решения: группа, роли, год,
@@ -801,6 +810,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                                 <li>Дата рождения: {c.birthDate ?? "не указана"}</li>
                                 <li>Команды по заявкам: {c.teams.length > 0 ? c.teams.join(", ") : "нет заявок"}</li>
                                 <li>События: {c.events} · матчей в составе: {c.lineups}</li>
+                                {c.createdAt && <li>Профиль заведён: {c.createdAt.slice(0, 10).split("-").reverse().join(".")}</li>}
                               </ul>
                             </details>
                           </div>
@@ -1179,7 +1189,7 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                   <div className="mt-3 border-t border-zinc-100 pt-2">
                     <p className="mb-1 text-[11px] font-semibold text-zinc-500">
                       Штаб
-                      <span className="font-normal text-zinc-400"> (системная роль — в протокол и заявку сезона; специальность — на карточку персоны, при отсутствии в каталоге создаётся автоматически)</span>
+                      <span className="font-normal text-zinc-400"> («роль в матче» — обычные должности протокола (тренер, представитель, врач…): запишутся в протокол и заявку сезона; «клубная должность» — Президент и т.п.: только на карточку человека, в протокол не входит)</span>
                     </p>
                     <div className="space-y-0.5">
                       {team.officials.map((off, i) => {
@@ -1201,15 +1211,15 @@ export function NagradionImportPanel({ bump, overview }: { bump: () => void; ove
                             <select
                               className={`h-7 rounded-md border px-1 ${isNew ? "border-emerald-300 bg-emerald-50 font-semibold text-emerald-700" : "border-zinc-200 bg-white"}`}
                               value={val}
-                              title="Роль: системная — в протокол и заявку сезона; специальность — на карточку (протокол не включает); «создать» — новой специальности нет в базе, она будет добавлена в каталог ролей"
+                              title="«Роль в матче» — человек попадёт в протокол и заявку сезона (выбор по умолчанию для должностей из протокола). «Клубная должность» — Президент и т.п., записывается на карточку человека, в протокол матча не входит. «Создать» — такой клубной должности нет в базе, она будет добавлена в каталог ролей"
                               onChange={(e) => patch((p) => { p.teams[side].officials[i].roleCode = e.target.value; })}
                             >
-                              <optgroup label="в протокол (заявка сезона)">
+                              <optgroup label="роль в матче (протокол + заявка сезона)">
                                 {STAFF_ROLE_OPTIONS.map((r) => (
                                   <option key={r.code} value={r.code}>{r.name}</option>
                                 ))}
                               </optgroup>
-                              <optgroup label="специальность (на карточку)">
+                              <optgroup label="клубная должность (на карточку человека)">
                                 {customRoles.map((r) => (
                                   <option key={r.code} value={r.code}>{r.name}</option>
                                 ))}
