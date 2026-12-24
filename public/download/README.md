@@ -1,28 +1,28 @@
-# Поставка SCORESBOX — v1.0.90 (23.12.2026)
+# Поставка SCORESBOX — v1.0.91 (24.12.2026)
 
 > ✅ **МИГРАЦИЙ НЕТ** — деплой без применения миграций, обычной доставки кода.
 > ✅ Гейты релиза: tsc 0 · lint 0 · unit **209/209** · build OK ·
-> смоук **11/11** («ФИО — Роль»: дефолт-включение,
-> c:<id>, «не включать», инвариант судьи в обе стороны).
+> смоук **8/8** (роль «Официальный представитель»:
+> протокол + заявка; тёзки с датой заведения).
 
-## Что нового в v1.0.90 (feedback90)
+## Что нового в v1.0.91 (feedback91)
 
-1. **«ФИО — Роль» без нагромождения.** Строка штаба в форме импорта
-   сокращена до минимума: имя + ОДИН селект роли. Больше нет отдельных
-   полей «должность» и бейджей — вся информация в селекте.
-2. **По умолчанию — включать всех.** Дефолт больше не «не включать»:
-   системная роль по должности → существующая специальность из
-   каталога → «создать новую» (зелёная, с полем названия). «Не
-   включать» — последняя опция, только осознанный выбор.
-3. **Создание специальности — автоматически.** Если «Президента» нет
-   в базе ролей — он создаётся и добавляется к персоне при записи
-   (без дублей при повторном импорте). Существующая специальность
-   выбирается из каталога. Специальности заявок не создают — только
-   системные роли («Тренер» и т.п.) идут в протокол и заявку.
-4. **Инвариант «судья ≠ игрок/представитель в одном чемпионате».**
-   Обе стороны: судья не получает заявку игрока/представителя; игрок
-   с активной заявкой не записывается в судейскую бригаду. Каждое
-   нарушение — предупреждение REFEREE_CONFLICT в отчёте импорта.
+1. **Роль «Официальный представитель» стала системной.** Должность из
+   протокола Наградиона теперь автоматически предвыбирается в группе
+   «роль в матче»: человек попадает в протокол матча и заявку сезона.
+   Раньше она уезжала в «Делегата», а выбор «＋ создать специальность»
+   записывал её только на карточку — штаб в матче оставался пустым.
+2. **Понятные группы в селекте ролей штаба.** «Роль в матче (протокол +
+   заявка сезона)» и «клубная должность (на карточку человека)» — с
+   пояснением в подзаголовке раздела и подсказкой при наведении.
+3. **Выбор профиля у тёзок.** Варианты помечены «в БД: …», создание
+   нового — «новый профиль — этого человека нет в базе (создастся из
+   протокола)». Выбор делается один раз и действует на все строки с
+   этим ФИО (и в составе, и в штабе).
+4. **Карточка тёзки.** Прямо сказано: «профили ниже — уже существующие
+   в базе (это НЕ люди из протокола)». У каждого профиля видна дата
+   заведения — «пустые» тёзки без даты рождения и истории теперь
+   различимы.
 
 ---
 
@@ -40,11 +40,11 @@ git log --oneline -1        # хэш последнего коммита
 
 | Прод на версии | Скачайте | Размер |
 |---|---|---|
-| **v1.0.89, коммит «поставка v1.0.89: README панели…» (87771e8)** — вы применили inc-v1089 | **`inc-v1090`** | ~405 КБ |
-| v1.0.88 (7917e7d) и старее / версия неизвестна | полный бандл из 15 частей (ниже) | ~16 МБ |
+| **v1.0.90, коммит «поставка v1.0.90: README панели…» (9e40645)** — вы применили inc-v1090 | **`inc-v1091`** | ~421 КБ |
+| v1.0.89 (87771e8) и старее / версия неизвестна | полный бандл из 15 частей (ниже) | ~16 МБ |
 
 Как узнать свою строку: `git log --oneline -1` в прод-репозитории
-даёт хэш («поставка v1.0.89 …» → `inc-v1090`; старше — полный бандл).
+даёт хэш («поставка v1.0.90 …» → `inc-v1091`; старее — полный бандл).
 
 **Шаг 2 — деплой из прод-репозитория** (пример для `inc-v1089`;
 бандл лежит рядом, в `D:\project\scoresbox_bundle`):
@@ -52,10 +52,10 @@ git log --oneline -1        # хэш последнего коммита
 ```powershell
 cd D:\project\scoresbox    # ПРОД-РЕПОЗИТОРИЙ — fetch выполняется ЗДЕСЬ,
                            # а не в папке с бандлами (scoresbox_bundle)!
-git fetch "D:\project\scoresbox_bundle\scoresbox-2026-12-23-feedback90-inc-v1090.git-bundle" main
-git log --oneline -1 FETCH_HEAD    # → «поставка v1.0.90 …»
+git fetch "D:\project\scoresbox_bundle\scoresbox-2026-12-24-feedback91-inc-v1091.git-bundle" main
+git log --oneline -1 FETCH_HEAD    # → «поставка v1.0.91 …»
 git reset --hard FETCH_HEAD
-git tag v1.0.90
+git tag v1.0.91
 git push origin main --force    # или ваш обычный способ доставки на сервер
 ```
 
@@ -65,7 +65,7 @@ git push origin main --force    # или ваш обычный способ до
 > Если хэша нет — полный бандл ниже. Вторая причина — fetch запущен
 > в папке с бандлами: выполните его в прод-репозитории.
 
-**Проверка после деплоя:** `/api/health` покажет `version 1.0.90`.
+**Проверка после деплоя:** `/api/health` покажет `version 1.0.91`.
 Затем уберите «ФК Чебоксары-2» из таблицы Чемпионата: в админке
 выберите лигу «Чемпионат ЧР» в шапке → «Обзор» → карточка
 «Целостность лиги» → «Проверить» → напротив команды
@@ -81,17 +81,17 @@ git push origin main --force    # или ваш обычный способ до
 
 ```powershell
 cd D:\project\scoresbox_bundle
-cmd /c copy /b "scoresbox-2026-12-23-feedback90.git-bundle.part01+scoresbox-2026-12-23-feedback90.git-bundle.part02+scoresbox-2026-12-23-feedback90.git-bundle.part03+scoresbox-2026-12-23-feedback90.git-bundle.part04+scoresbox-2026-12-23-feedback90.git-bundle.part05+scoresbox-2026-12-23-feedback90.git-bundle.part06+scoresbox-2026-12-23-feedback90.git-bundle.part07+scoresbox-2026-12-23-feedback90.git-bundle.part08+scoresbox-2026-12-23-feedback90.git-bundle.part09+scoresbox-2026-12-23-feedback90.git-bundle.part10+scoresbox-2026-12-23-feedback90.git-bundle.part11+scoresbox-2026-12-23-feedback90.git-bundle.part12+scoresbox-2026-12-23-feedback90.git-bundle.part13+scoresbox-2026-12-23-feedback90.git-bundle.part14+scoresbox-2026-12-23-feedback90.git-bundle.part15" "scoresbox-2026-12-23-feedback90.git-bundle"
+cmd /c copy /b "scoresbox-2026-12-24-feedback91.git-bundle.part01+scoresbox-2026-12-24-feedback91.git-bundle.part02+scoresbox-2026-12-24-feedback91.git-bundle.part03+scoresbox-2026-12-24-feedback91.git-bundle.part04+scoresbox-2026-12-24-feedback91.git-bundle.part05+scoresbox-2026-12-24-feedback91.git-bundle.part06+scoresbox-2026-12-24-feedback91.git-bundle.part07+scoresbox-2026-12-24-feedback91.git-bundle.part08+scoresbox-2026-12-24-feedback91.git-bundle.part09+scoresbox-2026-12-24-feedback91.git-bundle.part10+scoresbox-2026-12-24-feedback91.git-bundle.part11+scoresbox-2026-12-24-feedback91.git-bundle.part12+scoresbox-2026-12-24-feedback91.git-bundle.part13+scoresbox-2026-12-24-feedback91.git-bundle.part14+scoresbox-2026-12-24-feedback91.git-bundle.part15" "scoresbox-2026-12-24-feedback91.git-bundle"
 
-git clone -b main "scoresbox-2026-12-23-feedback90.git-bundle" scoresbox
+git clone -b main "scoresbox-2026-12-24-feedback91.git-bundle" scoresbox
 ```
 
-Linux/macOS: `cat scoresbox-2026-12-23-feedback90.git-bundle.part* > scoresbox-2026-12-23-feedback90.git-bundle`
-и дальше `git clone -b main scoresbox-2026-12-23-feedback90.git-bundle scoresbox`.
+Linux/macOS: `cat scoresbox-2026-12-24-feedback91.git-bundle.part* > scoresbox-2026-12-24-feedback91.git-bundle`
+и дальше `git clone -b main scoresbox-2026-12-24-feedback91.git-bundle scoresbox`.
 
-Целостность: `sha256sum -c scoresbox-2026-12-23-feedback90.git-bundle.sha256`
+Целостность: `sha256sum -c scoresbox-2026-12-24-feedback91.git-bundle.sha256`
 (первая строка — итоговый бандл, далее — по частям). Склейка проверена
-побайтово (PARTS_OK); из бандла поднимается чистый клон v1.0.90 с
+побайтово (PARTS_OK); из бандла поднимается чистый клон v1.0.91 с
 веткой `main` (проверено E2E).
 
 ---
