@@ -10,6 +10,7 @@ import { toMatchDTO, seasonStandings } from "@/lib/queries";
 import { seasonPlayerStats, refereeStats, type PlayerStatRow } from "@/lib/engine/stats";
 import { buildSignalsContext, matchSignals, computeStreak, plural, type Streak } from "@/lib/engine/signals";
 import { CUSTOM_ROLE_PREFIX } from "@/lib/roles";
+import { REGISTRATION_ROLE_LABELS } from "@/lib/labels";
 
 /** Порог «разгрома» для превью: 10+ мячей в одном матче */
 const ROUT_THRESHOLD = 10;
@@ -277,7 +278,12 @@ export async function getMatchDetail(id: string) {
         isStarter: l.isStarter,
         isCaptain: l.isCaptain,
         number: l.number,
-        regRole: regRoleMap.get(`${l.teamId}:${l.personId}`) ?? "PLAYER",
+        regRole: regRoleMap.get(`${l.teamId}:${l.personId}`) ?? (l.staffRole ? null : "PLAYER"),
+        // v1.0.93 (feedback93): персона штаба БЕЗ заявки (специальность
+        // «c:<id>» из импорта) — НЕ игрок: regRole=null, чтобы на вкладке
+        // «Составы» она не попадала в «Запасные». Строка с игроком без
+        // заявки (легаси) остаётся PLAYER. «Играющий сотрудник» имеет
+        // заявку PLAYER — числится и в составе, и в штабе.
         // v1.0.55 (feedback55 №4): должность в штабе НА МАТЧ. У заявки-штаба —
         // переопределение, у игрока — «играющий сотрудник»: числится и в
         // составе, и в штабе. Публичные «Составы»: штаб = regRole != PLAYER
@@ -339,18 +345,23 @@ export async function getTeamProfile(id: string) {
     orderBy: { startDate: "desc" },
   });
 
-  const seasonsMap = new Map<string, { season: { id: string; name: string; league: { id: string; name: string; format: string } }; players: { id: string; name: string; photoUrl: string | null; position: string | null; number: number | null; endDate: string | null }[]; coaches: { id: string; name: string; photoUrl: string | null; endDate: string | null; startDate: string }[] }>();
+  const seasonsMap = new Map<string, { season: { id: string; name: string; league: { id: string; name: string; format: string } }; players: { id: string; name: string; photoUrl: string | null; position: string | null; number: number | null; endDate: string | null }[]; coaches: { id: string; name: string; photoUrl: string | null; endDate: string | null; startDate: string }[]; staff: { id: string; name: string; photoUrl: string | null; role: string; endDate: string | null }[] }>();
   for (const r of regs) {
     if (!seasonsMap.has(r.seasonId)) {
       seasonsMap.set(r.seasonId, {
         season: { id: r.season.id, name: r.season.name, league: { id: r.season.league.id, name: r.season.league.name, format: r.season.league.format } },
-        players: [], coaches: [],
+        players: [], coaches: [], staff: [],
       });
     }
     const entry = seasonsMap.get(r.seasonId)!;
     const name = `${r.person.lastName} ${r.person.firstName}`;
     if (r.role === "COACH") entry.coaches.push({ id: r.personId, name, photoUrl: r.person.photoUrl, endDate: r.endDate?.toISOString() ?? null, startDate: r.startDate.toISOString() });
-    else entry.players.push({ id: r.personId, name, photoUrl: r.person.photoUrl, position: r.person.position, number: r.number, endDate: r.endDate?.toISOString() ?? null });
+    // v1.0.93 (feedback93): в СОСТАВ команды (игроки) идут только PLAYER.
+    // Раньше представители/врачи/начальники падали в players — на странице
+    // команды они всплывали группой «Без позиции». Персонал штаба —
+    // отдельная группа с должностью (Flashscore: staff ≠ squad players)
+    else if (r.role === "PLAYER") entry.players.push({ id: r.personId, name, photoUrl: r.person.photoUrl, position: r.person.position, number: r.number, endDate: r.endDate?.toISOString() ?? null });
+    else entry.staff.push({ id: r.personId, name, photoUrl: r.person.photoUrl, role: REGISTRATION_ROLE_LABELS[r.role] ?? r.role, endDate: r.endDate?.toISOString() ?? null });
   }
   for (const entry of seasonsMap.values()) {
     entry.players.sort((a, b) => (a.number ?? 99) - (b.number ?? 99) || a.name.localeCompare(b.name, "ru"));

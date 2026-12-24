@@ -24,6 +24,10 @@ interface TeamDetail {
     season: { id: string; name: string; league: { id: string; name: string; format: string } };
     players: { id: string; name: string; photoUrl?: string | null; position: string | null; number: number | null; endDate: string | null }[];
     coaches: { id: string; name: string; photoUrl?: string | null; endDate: string | null; startDate: string }[];
+    /** v1.0.93 (feedback93): персонал штаба из заявки (кроме тренера) —
+     *  представители, врачи, начальники: строки с должностью, в списке
+     *  игроков их больше нет (раньше всплывали в «Без позиции») */
+    staff?: { id: string; name: string; photoUrl?: string | null; role: string; endDate: string | null }[];
   }[];
   standings: {
     season: { id: string; name: string; league: { id: string; name: string; format: string } };
@@ -176,8 +180,11 @@ export default function TeamPage({ teamId, version = 0, initial }: { teamId: str
             <div className="p-3">
               {/* ШТАБ (директива): тренер — первая строка группы «Штаб»
                   с иконкой и подписью 11px серой «тренерский штаб» —
-                  вместо жёлтой плашки */}
-              {current.coaches.filter((c) => !c.endDate).length > 0 && (
+                  вместо жёлтой плашки. v1.0.93 (feedback93 · Flashscore):
+                  ниже — персонал из заявки (представители, врачи,
+                  начальники) с должностью; у штаба нет номеров и
+                  игровой статистики — это персона клуба, не игроки */}
+              {(current.coaches.filter((c) => !c.endDate).length > 0 || (current.staff ?? []).filter((s) => !s.endDate).length > 0) && (
                 <div className="mb-1">
                   <p className="px-1 pb-1 text-[11px] font-bold uppercase tracking-[0.6px] text-ink3">Штаб</p>
                   {current.coaches.filter((c) => !c.endDate).map((c) => {
@@ -199,6 +206,21 @@ export default function TeamPage({ teamId, version = 0, initial }: { teamId: str
                       </button>
                     );
                   })}
+                  {(current.staff ?? []).filter((s) => !s.endDate).map((s) => (
+                    <button
+                      key={s.id}
+                      onClick={() => navigate(`/player/${s.id}`)}
+                      className="flex w-full items-center gap-2.5 rounded-md px-1 py-1.5 text-left hover:bg-shover"
+                      title="Персонал команды (заявка сезона)"
+                    >
+                      <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                        <UserCog className="h-4 w-4 text-ink3/50" />
+                      </span>
+                      <Avatar name={s.name} id={s.id} photoUrl={s.photoUrl} size="xs" />
+                      <span className="min-w-0 flex-1 break-words text-sm font-medium text-ink2">{s.name}</span>
+                      <span className="shrink-0 text-[11px] text-ink3">{s.role}</span>
+                    </button>
+                  ))}
                 </div>
               )}
               {current.coaches.some((c) => c.endDate) && (

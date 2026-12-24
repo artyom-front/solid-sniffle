@@ -69,7 +69,8 @@ interface TeamInsightDTO {
 interface MatchDetail {
   match: MatchDTO & {
     events: EventRow[];
-    lineups: { id: string; teamId: string; person: { id: string; name: string; position: string | null; photoUrl?: string | null }; isStarter: boolean; number: number | null; regRole: string }[];
+    // v1.0.93: regRole null — персона штаба без заявки (не игрок)
+    lineups: { id: string; teamId: string; person: { id: string; name: string; position: string | null; photoUrl?: string | null }; isStarter: boolean; number: number | null; regRole: string | null }[];
     season: { id: string; name: string } | null;
     referee: { id: string; name: string; photoUrl?: string | null } | null;
     officials: { id: string; role: string; person: { id: string; name: string } }[];

@@ -54,7 +54,10 @@ export interface LineupRow {
   /** v1.0.34: капитан команды в этом матче — пометка «(К)» в составе */
   isCaptain?: boolean;
   number: number | null;
-  regRole: string;
+  /** v1.0.93 (feedback93): null — персона штаба БЕЗ заявки (специальность
+   *  из импорта): не игрок, в «Запасные» не попадает. Игроки — PLAYER;
+   *  заявка-штаб — своя роль заявки */
+  regRole: string | null;
   /** v1.0.55 (feedback55 №4): должность в штабе НА ЭТОТ МАТЧ — у игрока
    *  это «играющий сотрудник» (числится и в составе, и в штабе),
    *  у заявки-штаба — переопределение роли на матч */
@@ -221,14 +224,17 @@ export default function MatchLineupsTab({ m }: { m: LineupsMatch }) {
               const a = sec.awayRows[i];
               return (
                 <div key={`${h?.id ?? "h"}-${a?.id ?? "a"}-${i}`} className={cn(ROW_GRID, "border-t border-sline/40")}>
-                  <span className="col-start-1 py-1.5 text-center tabular text-xs leading-none text-ink3">{h?.number ?? (h ? "—" : "")}</span>
+                  {/* v1.0.93 (feedback93 · Flashscore): у штаба НЕТ номеров —
+                      гуттер пуст; «играющий сотрудник» носит номер только
+                      в составе (старт/запас), в штабе он — персона с должностью */}
+                  <span className="col-start-1 py-1.5 text-center tabular text-xs leading-none text-ink3">{sec.staffHome ? "" : h?.number ?? (h ? "—" : "")}</span>
                   {sec.staffHome
                     ? (h ? <StaffCell l={h} side="left" className="col-start-2" /> : <span className="col-start-2" />)
                     : <PlayerCell l={h} m={m} showMarks={showMarks} side="left" className="col-start-2" />}
                   {sec.staffAway
                     ? (a ? <StaffCell l={a} side="right" className="col-start-3" /> : <span className="col-start-3" />)
                     : <PlayerCell l={a} m={m} showMarks={showMarks} side="right" className="col-start-3" />}
-                  <span className="col-start-4 py-1.5 text-center tabular text-xs leading-none text-ink3">{a?.number ?? (a ? "—" : "")}</span>
+                  <span className="col-start-4 py-1.5 text-center tabular text-xs leading-none text-ink3">{sec.staffAway ? "" : a?.number ?? (a ? "—" : "")}</span>
                 </div>
               );
             })}
@@ -272,7 +278,8 @@ export default function MatchLineupsTab({ m }: { m: LineupsMatch }) {
                 {sec.rows.length === 0 && sec.title.startsWith("Основной") && <p className="border-t border-sline/40 px-1 py-1.5 text-xs text-ink3">не отмечены</p>}
                 {sec.rows.map((l) => (
                   <div key={l.id} className="flex items-start gap-2 border-t border-sline/40">
-                    <span className="w-6 shrink-0 py-1.5 text-center tabular text-xs leading-none text-ink3">{l.number ?? "—"}</span>
+                    {/* v1.0.93 (feedback93 · Flashscore): штаб без номеров */}
+                    <span className="w-6 shrink-0 py-1.5 text-center tabular text-xs leading-none text-ink3">{sec.staff ? "" : l.number ?? "—"}</span>
                     {sec.staff
                       ? <StaffCell l={l} side="left" className="min-w-0 flex-1" />
                       : <PlayerCell l={l} m={m} showMarks={showMarks} side="left" stackMarks className="min-w-0 flex-1" />}
@@ -386,7 +393,7 @@ function PlayerCell({
  *  v1.0.92: специальности каталога («c:<id>» → «Президент») приходят
  *  готовой подписью staffRoleLabel */
 function StaffCell({ l, side, className }: { l: LineupRow; side: "left" | "right"; className?: string }) {
-  const roleCode = l.staffRole ?? l.regRole;
+  const roleCode = l.staffRole ?? l.regRole ?? "";
   const role = l.staffRoleLabel ?? REGISTRATION_ROLE_LABELS[roleCode] ?? roleCode;
   return (
     <button
