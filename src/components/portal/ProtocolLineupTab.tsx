@@ -214,10 +214,15 @@ function TeamLineupCard({ matchId, data, side, limit, overrides, setOverrides, b
   /** штаб этого матча, включённый в протокол (для счётчика/тостов) */
   const selectedStaffOfMatch = staffOfMatch.filter((p) => sel.has(p.personId));
 
-  /** эффективный номер: правка → сохранённый → последний в команде → заявка */
+  /** эффективный номер: правка → сохранённый → последний в команде → заявка.
+   *  v1.0.94 (feedback94 · матчевый лист): строка ПРОТОКОЛА с должностью
+   *  штаба и без номера — осознанное «не игрок матча»: прошлый номер
+   *  НЕ подставляем (иначе молчаливо возвращал представителя в запас).
+   *  Ввести номер админ может всегда — тогда он «играющий сотрудник». */
   const numberValue = (pid: string): number | null => {
     if (numberEdits && pid in numberEdits) return numberEdits[pid];
     if (pid in savedNumbers && savedNumbers[pid] != null) return savedNumbers[pid];
+    if (savedSet.has(pid) && effStaffRole(pid) != null) return savedNumbers[pid] ?? null;
     const p = eligibleSide.find((x) => x.personId === pid);
     return p?.lastNumber ?? p?.number ?? null;
   };
@@ -225,6 +230,14 @@ function TeamLineupCard({ matchId, data, side, limit, overrides, setOverrides, b
   const selectedPlayers = players.filter((p) => sel.has(p.personId));
   const selectedStaff = staff.filter((p) => sel.has(p.personId));
   const starterCount = selectedPlayers.filter((p) => starters.has(p.personId)).length;
+
+  /** v1.0.94 · игрок МАТЧЕВОГО ЛИСТА из списка игроков (то же правило,
+   *  что и публичная вкладка «Составы»/статистика): старт, номер или
+   *  заявка-PLAYER без должности штаба. Представитель с должностью и
+   *  без номера — только штаб, в «запас» не считается. */
+  const isPlayerOfMatch = (p: EligiblePlayer) =>
+    starters.has(p.personId) || numberValue(p.personId) != null || effStaffRole(p.personId) == null;
+  const benchCount = selectedPlayers.filter(isPlayerOfMatch).length - starterCount;
 
   /** v1.0.46 · поздние заявки в составе: заявка началась позже матча —
    *  при подаче состава предложим перенести дату заявки на дату матча */
@@ -506,7 +519,7 @@ function TeamLineupCard({ matchId, data, side, limit, overrides, setOverrides, b
             <X className="mr-1 h-3 w-3 text-zinc-400" /> Снять
           </Button>
           <span className={cn("ml-auto text-xs font-semibold", starterCount > limit ? "text-red-600" : "text-zinc-400")}>
-            старт {starterCount}/{limit} · запас {selectedPlayers.length - starterCount} · штат {selectedStaffOfMatch.length}
+            старт {starterCount}/{limit} · запас {benchCount} · штат {selectedStaffOfMatch.length}
           </span>
         </div>
 
@@ -534,6 +547,17 @@ function TeamLineupCard({ matchId, data, side, limit, overrides, setOverrides, b
           (играющий помощник) — блок «+ В штаб на этот матч».
         </p>
 
+        {/* v1.0.94 (feedback94 · золотой стандарт матчевого листа) — пояснение
+            правила «кто игрок матча» прямо в редакторе, чтобы не путать админа */}
+        <div className="rounded-lg border border-zinc-200 bg-zinc-50/70 px-3 py-2 text-[11px] leading-snug text-zinc-500">
+          <b className="text-zinc-600">Кто считается игроком матча</b> — как в официальном протоколе
+          (матчевом листе): игрок — это строка с <b>номером</b> (старт или запас). Сезонная заявка
+          даёт право играть, но не делает человека игроком матча. Поэтому человек с должностью
+          и без номера — <b>только штаб</b> («Штаб матча» в списке), даже если он в заявке как игрок.
+          Введите номер — и он станет «играющим сотрудником»: будет и в составе, и в штабе
+          (играющий тренер/начальник — как в протоколах UEFA/РФС, где такие вносятся в оба списка).
+        </div>
+
         {/* v1.0.46 · откуда берётся список: заявки сезона на дату матча */}
         <p className="text-[11px] leading-snug text-zinc-400">
           {m.season
@@ -558,6 +582,10 @@ function TeamLineupCard({ matchId, data, side, limit, overrides, setOverrides, b
             const inDup = hasDup && isSelected && num != null && dupNumbers.some(([n]) => n === num);
             // v1.0.55: игрок с должностью в штабе матча — пометка в списке
             const staffTag = effStaffRole(p.personId);
+            // v1.0.94 (feedback94 · матчевый лист): строка с должностью и без
+            // номера/старта — НЕ игрок этого матча: «Старт/Запас» не показываем,
+            // вместо него — чип «Штаб матча». Ввод номера вернёт в состав.
+            const staffOnly = isSelected && !suspended && !isStarter && num == null && staffTag != null;
             return (
               <div
                 key={p.personId}
@@ -605,7 +633,9 @@ function TeamLineupCard({ matchId, data, side, limit, overrides, setOverrides, b
                   )}
                 </button>
 
-                {/* номер на матч: только у игроков в протоколе */}
+                {/* номер на матч: только у игроков в протоколе.
+                    v1.0.94: для представителя без номера — ввод номера
+                    делает его «играющим сотрудником» (состав + штаб) */}
                 {isSelected && !suspended ? (
                   <span className={cn("flex shrink-0 items-center gap-1", inDup && "rounded-md ring-2 ring-red-400 px-1")}>
                     <Hash className="h-3 w-3 text-zinc-300" aria-hidden />
@@ -617,7 +647,7 @@ function TeamLineupCard({ matchId, data, side, limit, overrides, setOverrides, b
                         setNumEdit(p.personId, v === "" ? null : Math.max(1, Math.min(99, Number(v))));
                       }}
                       placeholder="—"
-                      title="Номер на матч: подставлен последний номер игрока в команде"
+                      title="Номер на матч (маркер игрока в матчевом листе). Представителю без номера — не игрок матча, а только штаб."
                       className="h-7 w-14 border-zinc-200 bg-white px-1.5 text-center font-mono text-xs"
                     />
                   </span>
@@ -625,7 +655,7 @@ function TeamLineupCard({ matchId, data, side, limit, overrides, setOverrides, b
                   !suspended && <span className="w-[76px] shrink-0" />
                 )}
 
-                {isSelected && !suspended && (
+                {isSelected && !suspended && !staffOnly && (
                   <button
                     onClick={() => toggleStarter(p)}
                     className={cn(
@@ -638,6 +668,15 @@ function TeamLineupCard({ matchId, data, side, limit, overrides, setOverrides, b
                   >
                     {isStarter ? "Старт" : "Запас"}
                   </button>
+                )}
+                {/* v1.0.94 · представитель без номера — только штаб этого матча */}
+                {staffOnly && (
+                  <span
+                    className="shrink-0 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-700"
+                    title="В матчевом листе без номера — этот человек только штаб (как в официальном протоколе: игрок вносится с номером). Введите номер — и он станет «играющим сотрудником»: и в составе, и в штабе."
+                  >
+                    Штаб матча
+                  </span>
                 )}
                 {isSelected && !suspended && p.regRole === "PLAYER" && (
                   <button

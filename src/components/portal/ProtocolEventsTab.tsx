@@ -53,7 +53,9 @@ export default function ProtocolEventsTab({ matchId, data, onReload }: ProtocolT
     for (const team of [m.homeTeam, m.awayTeam]) {
       const lineup = data.lineup
         .filter((l) => l.teamId === team.id)
-        .map((l) => ({ personId: l.personId, isStarter: l.isStarter }));
+        // v1.0.94: номер/должность — представитель без номера не игрок
+        // матчевого листа и не попадает в скамейку замен
+        .map((l) => ({ personId: l.personId, isStarter: l.isStarter, number: l.number, staffRole: l.staffRole }));
       const events = data.events
         .filter((e) => e.teamId === team.id)
         .map((e) => ({ type: e.type, personId: e.person.id, assistPersonId: e.assist?.id ?? null }));

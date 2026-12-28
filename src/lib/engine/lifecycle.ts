@@ -288,7 +288,9 @@ async function assertMatchStateRules(
 ) {
   const lineupRows = await db.lineupEntry.findMany({
     where: { matchId, teamId },
-    select: { personId: true, isStarter: true },
+    // v1.0.94: номер/должность — чтобы вычислить скамейку без штаба
+    // (представитель без номера не выходит на замену)
+    select: { personId: true, isStarter: true, number: true, staffRole: true },
   });
   if (lineupRows.length === 0) return; // состав не подан — легаси-fallback
 

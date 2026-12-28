@@ -4,6 +4,7 @@
 
 import { db } from "@/lib/db";
 import { displayTeamName } from "@/lib/text";
+import { isMatchPlayerRow } from "@/lib/match-participation";
 
 export interface PlayerStatRow {
   personId: string;
@@ -42,6 +43,22 @@ export async function seasonPlayerStats(seasonId: string): Promise<PlayerStatRow
     include: { person: true, team: true },
   });
 
+  // v1.0.94 (feedback94 · матчевый лист): роли заявок сезона — для
+  // классификации участия (isMatchPlayerRow). Заявка PLAYER даёт ПРАВО
+  // играть, но НЕ факт участия: представитель штаба в протоколе
+  // (должность, без номера, не старт) — не игрок матча и в статистику
+  // «сыгранных» не попадает (кейс Локомотив: Егоров/Кадушкин/Федоров).
+  const roleRegs = await db.registration.findMany({
+    where: { seasonId },
+    orderBy: { startDate: "desc" },
+    select: { teamId: true, personId: true, role: true },
+  });
+  const regRoleMap = new Map<string, string>();
+  for (const r of roleRegs) {
+    const key = `${r.teamId}:${r.personId}`;
+    if (!regRoleMap.has(key)) regRoleMap.set(key, r.role);
+  }
+
   const map = new Map<string, PlayerStatRow>();
   const get = (personId: string, teamId: string, name: string, teamName: string, position: string | null, photoUrl: string | null = null, logoUrl: string | null = null) => {
     let row = map.get(personId);
@@ -67,6 +84,10 @@ export async function seasonPlayerStats(seasonId: string): Promise<PlayerStatRow
   // участие (по заявкам на матчи и по событиям)
   const playedMatches = new Map<string, Set<string>>();
   for (const l of lineups) {
+    // v1.0.94: строка матчевого листа, не являющаяся игроком матча
+    // (штаб без номера и без старта) — НЕ участие, в статистику не идёт
+    const regRole = regRoleMap.get(`${l.teamId}:${l.personId}`) ?? (l.staffRole ? null : "PLAYER");
+    if (!isMatchPlayerRow({ isStarter: l.isStarter, number: l.number, staffRole: l.staffRole, regRole })) continue;
     get(l.personId, l.teamId, `${l.person.lastName} ${l.person.firstName}`, displayTeamName(l.team.name), l.person.position, l.person.photoUrl, l.team.logoUrl);
     if (!playedMatches.has(l.personId)) playedMatches.set(l.personId, new Set());
     playedMatches.get(l.personId)!.add(l.matchId);

@@ -11,6 +11,7 @@ import { seasonPlayerStats, refereeStats, type PlayerStatRow } from "@/lib/engin
 import { buildSignalsContext, matchSignals, computeStreak, plural, type Streak } from "@/lib/engine/signals";
 import { CUSTOM_ROLE_PREFIX } from "@/lib/roles";
 import { REGISTRATION_ROLE_LABELS } from "@/lib/labels";
+import { isMatchPlayerRow } from "@/lib/match-participation";
 
 /** Порог «разгрома» для превью: 10+ мячей в одном матче */
 const ROUT_THRESHOLD = 10;
@@ -271,34 +272,41 @@ export async function getMatchDetail(id: string) {
         role: o.role,
         person: { id: o.person.id, name: `${o.person.lastName} ${o.person.firstName}` },
       })),
-      lineups: match.lineups.map((l) => ({
-        id: l.id,
-        teamId: l.teamId,
-        person: { id: l.person.id, name: `${l.person.lastName} ${l.person.firstName}`, position: l.person.position, photoUrl: l.person.photoUrl },
-        isStarter: l.isStarter,
-        isCaptain: l.isCaptain,
-        number: l.number,
-        regRole: regRoleMap.get(`${l.teamId}:${l.personId}`) ?? (l.staffRole ? null : "PLAYER"),
-        // v1.0.93 (feedback93): персона штаба БЕЗ заявки (специальность
-        // «c:<id>» из импорта) — НЕ игрок: regRole=null, чтобы на вкладке
-        // «Составы» она не попадала в «Запасные». Строка с игроком без
-        // заявки (легаси) остаётся PLAYER. «Играющий сотрудник» имеет
-        // заявку PLAYER — числится и в составе, и в штабе.
-        // v1.0.55 (feedback55 №4): должность в штабе НА МАТЧ. У заявки-штаба —
-        // переопределение, у игрока — «играющий сотрудник»: числится и в
-        // составе, и в штабе. Публичные «Составы»: штаб = regRole != PLAYER
-        // ИЛИ staffRole; подпись роли — staffRole ?? regRole.
-        staffRole: l.staffRole ?? null,
-        // v1.0.92: готовая подпись должности-специальности каталога
-        // («Президент» вместо сырого «c:<id>»); null — системный код
-        staffRoleLabel:
-          l.staffRole && l.staffRole.startsWith(CUSTOM_ROLE_PREFIX)
-            ? customRoleNames.get(l.staffRole.slice(CUSTOM_ROLE_PREFIX.length)) ?? l.staffRole
-            : null,
-        // v1.0.64 (Наградион): сквозная заявка — игрок заявлен за ДРУГУЮ
-        // команду; отображается меткой «*» со сноской (международная конвенция)
-        crossFromLabel: l.crossFromLabel ?? null,
-      })),
+      lineups: match.lineups.map((l) => {
+        // v1.0.93: персона штаба БЕЗ заявки (специальность «c:<id>» из
+        // импорта) — regRole=null, чтобы не попадать в «Запасные»; строка
+        // с игроком без заявки (легаси) остаётся PLAYER.
+        const regRole = regRoleMap.get(`${l.teamId}:${l.personId}`) ?? (l.staffRole ? null : "PLAYER");
+        return {
+          id: l.id,
+          teamId: l.teamId,
+          person: { id: l.person.id, name: `${l.person.lastName} ${l.person.firstName}`, position: l.person.position, photoUrl: l.person.photoUrl },
+          isStarter: l.isStarter,
+          isCaptain: l.isCaptain,
+          number: l.number,
+          regRole,
+          // v1.0.94 (feedback94 · матчевый лист): классификацию «игрок этого
+          // матча» считает ЕДИНАЯ функция isMatchPlayerRow — сезонная заявка
+          // (regRole) даёт ПРАВО играть, но не факт участия. Представитель
+          // с должностью и без номера — только штаб, даже при PLAYER-заявке;
+          // «играющий сотрудник» (номер + должность) — и состав, и штаб.
+          isMatchPlayer: isMatchPlayerRow({ isStarter: l.isStarter, number: l.number, staffRole: l.staffRole, regRole }),
+          // v1.0.55 (feedback55 №4): должность в штабе НА МАТЧ. У заявки-штаба —
+          // переопределение, у игрока — «играющий сотрудник»: числится и в
+          // составе, и в штабе. Публичные «Составы»: штаб = regRole != PLAYER
+          // ИЛИ staffRole; подпись роли — staffRole ?? regRole.
+          staffRole: l.staffRole ?? null,
+          // v1.0.92: готовая подпись должности-специальности каталога
+          // («Президент» вместо сырого «c:<id>»); null — системный код
+          staffRoleLabel:
+            l.staffRole && l.staffRole.startsWith(CUSTOM_ROLE_PREFIX)
+              ? customRoleNames.get(l.staffRole.slice(CUSTOM_ROLE_PREFIX.length)) ?? l.staffRole
+              : null,
+          // v1.0.64 (Наградион): сквозная заявка — игрок заявлен за ДРУГУЮ
+          // команду; отображается меткой «*» со сноской (международная конвенция)
+          crossFromLabel: l.crossFromLabel ?? null,
+        };
+      }),
       ratings: match.ratings.map((r) => ({
         id: r.id,
         rating: r.rating,

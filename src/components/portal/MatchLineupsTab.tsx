@@ -35,6 +35,7 @@ import { STARTER_LIMITS, REGISTRATION_ROLE_LABELS } from "@/lib/labels";
 import { Crest, Avatar } from "./visuals";
 import { BallIcon, CardIcon } from "./EventIcons";
 import { ArrowUp, ArrowDown } from "lucide-react";
+import { isMatchPlayerRow } from "@/lib/match-participation";
 
 interface EventRow {
   id: string;
@@ -58,6 +59,10 @@ export interface LineupRow {
    *  из импорта): не игрок, в «Запасные» не попадает. Игроки — PLAYER;
    *  заявка-штаб — своя роль заявки */
   regRole: string | null;
+  /** v1.0.94 (feedback94 · матчевый лист): признак «игрок ЭТОГО матча» от
+   *  сервера (единая функция isMatchPlayerRow) — сезонная заявка не
+   *  определяет участие: представитель с должностью без номера — штаб. */
+  isMatchPlayer?: boolean;
   /** v1.0.55 (feedback55 №4): должность в штабе НА ЭТОТ МАТЧ — у игрока
    *  это «играющий сотрудник» (числится и в составе, и в штабе),
    *  у заявки-штаба — переопределение роли на матч */
@@ -92,7 +97,14 @@ interface SideData {
 
 function buildSide(m: LineupsMatch, team: TeamRef): SideData {
   const rows = m.lineups.filter((l) => l.teamId === team.id);
-  const players = rows.filter((l) => l.regRole === "PLAYER");
+  // v1.0.94 (feedback94 · матчевый лист): игроки = строки списка игроков
+  // МАТЧЕВОГО ЛИСТА (сервер уже посчитал isMatchPlayer тем же правилом,
+  // что и статистика: старт/номер/заявка-PLAYER без должности штаба).
+  // Представитель с PLAYER-заявкой, но без номера — в «Запасные» больше
+  // не попадает (кейс feedback93→94: Егоров/Кадушкин/Федоров в Локомотиве).
+  const players = rows.filter((l) =>
+    l.isMatchPlayer ?? isMatchPlayerRow({ isStarter: l.isStarter, number: l.number, staffRole: l.staffRole ?? null, regRole: l.regRole })
+  );
   // v1.0.55 (feedback55 №4): штаб = заявка-штаб ИЛИ персона с должностью
   // НА МАТЧ (staffRole). Игрок с должностью — «играющий сотрудник»:
   // показывается и в составе (со своим номером), и в штабе (с ролью).
@@ -334,7 +346,8 @@ function PlayerCell({
   className?: string;
 }) {
   if (!l) return <span className={className} />;
-  if (l.regRole !== "PLAYER") return <StaffCell l={l} side={side} className={className} />;
+  // v1.0.94: клетка игрока — только для строк-игроков матчевого листа
+  if (!(l.isMatchPlayer ?? (l.regRole === "PLAYER" && l.staffRole == null))) return <StaffCell l={l} side={side} className={className} />;
   const st = subState(m.events, l.person.id);
   const marks = showMarks ? <PlayerEventMarks events={m.events} personId={l.person.id} /> : null;
   const marksNode = stackMarks ? (

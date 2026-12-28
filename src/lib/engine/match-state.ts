@@ -21,6 +21,11 @@
 export interface StateLineupRow {
   personId: string;
   isStarter: boolean;
+  /** v1.0.94 (feedback94 · матчевый лист): номер и должность нужны,
+  *  чтобы исключить из скамейки штаб — представитель без номера
+  *  не может выйти на замену (не игрок матчевого листа) */
+  number?: number | null;
+  staffRole?: string | null;
 }
 
 export interface StateEventRow {
@@ -47,8 +52,14 @@ export function computeMatchState(lineup: StateLineupRow[], events: StateEventRo
   const onField = new Set<string>();
   const starters = new Set<string>();
   const inLineup = new Set<string>();
+  // v1.0.94: кандидаты на замену — только игроки матчевого листа:
+  // старт, номер или строка без должности штаба (легаси-запас без
+  // номера). Представитель/врач/тренер в протоколе без номера на
+  // замену выйти не может (кейс feedback94: reps Локомотива в запасе)
+  const canPlay = new Set<string>();
   for (const l of lineup) {
     inLineup.add(l.personId);
+    if (l.isStarter || l.number != null || l.staffRole == null) canPlay.add(l.personId);
     if (l.isStarter) {
       starters.add(l.personId);
       onField.add(l.personId);
@@ -79,8 +90,9 @@ export function computeMatchState(lineup: StateLineupRow[], events: StateEventRo
     }
   }
   // скамейка: запас в протоколе, который ещё не выходил и не на поле
+  // (v1.0.94: только игроки матчевого листа — canPlay)
   const bench = new Set<string>();
-  for (const pid of inLineup) {
+  for (const pid of canPlay) {
     if (!starters.has(pid) && !onField.has(pid) && !usedInSub.has(pid)) bench.add(pid);
   }
   return { onField, bench, usedInSub, hasLineup: inLineup.size > 0 };

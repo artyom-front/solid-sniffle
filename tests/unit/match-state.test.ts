@@ -60,6 +60,33 @@ describe("computeMatchState", () => {
     expect(canEnterAsSub(st, "b1")).toBe(false);
   });
 
+  // v1.0.94 (feedback94 · матчевый лист): штаб без номера — не в скамейке.
+  // Кейс Локомотива: представители (Егоров/Кадушкин/Федоров) числились в
+  // «запасных» Наградиона без номеров и со должностью во вкладке «Штаб».
+  it("v1.0.94: представитель (должность, без номера) НЕ в скамейке и не выходит на замену", () => {
+    const st = computeMatchState(
+      [
+        { personId: "s1", isStarter: true },
+        { personId: "rep1", isStarter: false, number: null, staffRole: "REPRESENTATIVE" },
+        { personId: "b1", isStarter: false }, // легаси-запас без номера, без должности
+        { personId: "orlov", isStarter: false, number: 97, staffRole: "TEAM_MANAGER" }, // играющий сотрудник
+      ],
+      []
+    );
+    expect(st.bench.has("rep1")).toBe(false); // представитель — не игрок матча
+    expect(canEnterAsSub(st, "rep1")).toBe(false);
+    expect(st.bench.has("b1")).toBe(true); // легаси-запас остаётся заменяемым
+    expect(st.bench.has("orlov")).toBe(true); // №97 — может выйти (двойная роль)
+    expect(st.hasLineup).toBe(true);
+  });
+
+  it("v1.0.94: строки без номера/должности (старый формат строк) — прежнее поведение скамейки", () => {
+    // легаси-вызовы без number/staffRole — все запасные остаются в скамейке
+    const st = computeMatchState(lineup([["s1", true], ["b1", false], ["b2", false]]), []);
+    expect(st.bench.has("b1")).toBe(true);
+    expect(st.bench.has("b2")).toBe(true);
+  });
+
   it("без состава (lineup пуст) — легаси-fallback: всё разрешено", () => {
     const st = computeMatchState([], events([["GOAL", "x1"]]));
     expect(st.hasLineup).toBe(false);

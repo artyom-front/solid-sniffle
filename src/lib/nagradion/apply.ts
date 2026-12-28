@@ -1220,8 +1220,24 @@ async function runApply(
                 throw e;
               }
             };
+            // v1.0.94 (feedback94 · матчевый лист): системные роли штаба —
+            // персона, числящаяся в «запасных» Наградиона БЕЗ номера И во
+            // вкладке «Штаб» с должностью, — сотрудник, а не игрок: заявку
+            // создаём с ролью ДОЛЖНОСТИ. Номер = маркер игрока матчевого листа
+            // (как в официальном протоколе игрок вносится с номером);
+            // с номером — как раньше, PLAYER («играющий сотрудник»).
+            const staffSysRole = new Map<string, string>();
+            for (const off of team.officials) {
+              const sr = await resolveStaffRole(tx, off);
+              if (sr.kind !== "system") continue;
+              const res = await resolvePerson(`${side}:staff:${off.fullName}`, off.fullName, "staff", { roleCode: sr.code });
+              const personId = pid(res);
+              if (personId) staffSysRole.set(personId, sr.code);
+            }
             for (const { personId, player } of resolvedPlayersByTeam[side]) {
-              if (await ensureRegistration(personId, "PLAYER", player.number ?? null, player.name)) createdRegs++;
+              const offRole = staffSysRole.get(personId);
+              const asStaff = offRole != null && player.number == null && player.bench !== 0;
+              if (await ensureRegistration(personId, asStaff ? offRole! : "PLAYER", player.number ?? null, player.name)) createdRegs++;
             }
             // штаб из вкладки «Составы» — заявки только с системной ролью
             // (v1.0.90: специальности — на карточку, заявки не создают)
