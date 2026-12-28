@@ -1,0 +1,73 @@
+SCORESBOX — повторная поставка v1.0.93 (feedback93) — 28.12.2026
+================================================================
+
+ЧТО ПРОИЗОШЛО
+  Бандлы v1093 в песочнице корректны: контрольный fetch 28.12.2026 в
+  репозиторий с базой 77ccc94 (v1.0.92) проходит для обоих вариантов.
+  Копии у вас были повреждены при скачивании: файл «раздувался» в 1,81 раза
+  (1 128 413 -> 2 042 978 байт) — бинарный бандл открыли как текст и сохранили
+  превью. Текстовый заголовок выжил, поэтому git bundle verify говорил «okay»,
+  а бинарная pack-секция была уже испорчена — отсюда
+  «fatal: pack has bad object at offset 12: delta base offset is out of bound».
+  Правило: качать ТОЛЬКО ZIP-архивом или curl.exe, перед fetch сверять SHA256.
+
+ЧТО КАЧАТЬ (в порядке приоритета)
+  1) scoresbox-2026-12-28-feedback93-delivery.zip — ГЛАВНЫЙ ФАЙЛ. ZIP браузер
+     всегда скачивает как файл. Внутри: инкремент + нодельта + контрольные
+     суммы + эта инструкция.
+  2) scoresbox-2026-12-28-feedback93-inc-v1093.git-bundle — сам инкремент,
+     если ZIP по какой-то причине недоступен.
+  3) Полный бандл в 15 частях part01-part15 — только для подъёма репозитория
+     с нуля (запасной путь Б внизу).
+
+ШАГ 1. РАСПАКОВКА И ПРОВЕРКА (PowerShell)
+  cd D:\project\scoresbox_bundle
+  Expand-Archive .\scoresbox-2026-12-28-feedback93-delivery.zip -DestinationPath . -Force
+
+  $B = "D:\project\scoresbox_bundle\scoresbox-2026-12-28-feedback93-inc-v1093.git-bundle"
+  (Get-Item $B).Length
+  # -> 465371
+  (Get-FileHash $B -Algorithm SHA256).Hash
+  # -> 9F3F9310BEAB2610E4A220BC9203200010A3DEEDE12FEC2A192F964109CF95A4
+  git bundle verify $B
+  # -> The bundle contains this ref / ... is okay
+
+  НЕ совпал размер или хэш — файл повреждён, НЕ делайте fetch, скачайте заново.
+
+ШАГ 2. ДЕПЛОЙ (в репозитории, где HEAD = 77ccc94, v1.0.92)
+  cd D:\project\scoresbox_bundle
+  git fetch $B main
+  git log --oneline -1 FETCH_HEAD
+  # -> 03640a7 SCORESBOX 2026-12-24 feedback93: v1.0.93 ...
+  git reset --hard FETCH_HEAD
+  git tag v1.0.93
+  git push origin main --force
+  git push origin v1.0.93
+
+ШАГ 3. ПРОВЕРКА
+  - CI/CD: https://github.com/artyom-front/solid-sniffle/actions
+    (CI на push main, CD по тегу v1.0.93 разворачивает на сервер,
+    при неудачном health-check — авто-откат)
+  - https://scoresbox.ru/api/health -> "version":"1.0.93"
+  - Матч cmvfbns4l00a1mn01mio12tnu (ФК Локомотив): «Штаб» без номеров,
+    представители не в «Запасных», на странице команды — группа «Штаб».
+
+ЗАПАСНОЙ ПУТЬ А: нодельта-бандл (тот же цикл, другой файл)
+  $B = "D:\project\scoresbox_bundle\scoresbox-2026-12-28-feedback93-inc-v1093-nodelta.git-bundle"
+  # размер 1128413, SHA256 F79C9AC563F60B7FC40EBA3A747DCC6636898646C3C9D6F7CE4BD0CDF2F2FA4D
+  # tip = 653c3b6 «якорь поставки v1.0.93» — тот же код v1.0.93
+
+ЗАПАСНОЙ ПУТЬ Б: полный бандл (подъём с нуля)
+  Скачать part01..part15 в одну папку, склеить и клонировать:
+  cd D:\project\scoresbox_bundle
+  cmd /c copy /b "scoresbox-2026-12-28-feedback93.git-bundle.part01+scoresbox-2026-12-28-feedback93.git-bundle.part02+scoresbox-2026-12-28-feedback93.git-bundle.part03+scoresbox-2026-12-28-feedback93.git-bundle.part04+scoresbox-2026-12-28-feedback93.git-bundle.part05+scoresbox-2026-12-28-feedback93.git-bundle.part06+scoresbox-2026-12-28-feedback93.git-bundle.part07+scoresbox-2026-12-28-feedback93.git-bundle.part08+scoresbox-2026-12-28-feedback93.git-bundle.part09+scoresbox-2026-12-28-feedback93.git-bundle.part10+scoresbox-2026-12-28-feedback93.git-bundle.part11+scoresbox-2026-12-28-feedback93.git-bundle.part12+scoresbox-2026-12-28-feedback93.git-bundle.part13+scoresbox-2026-12-28-feedback93.git-bundle.part14+scoresbox-2026-12-28-feedback93.git-bundle.part15" "scoresbox-2026-12-28-feedback93.git-bundle"
+  (Get-FileHash .\scoresbox-2026-12-28-feedback93.git-bundle -Algorithm SHA256).Hash
+  # -> 138597188cebea9a6699475ba77d39f9f15f34365a47edec0c989118c251892b
+  git clone -b main scoresbox-2026-12-28-feedback93.git-bundle scoresbox_new
+  cd scoresbox_new
+  git tag v1.0.93
+  git remote set-url origin https://github.com/artyom-front/solid-sniffle.git
+  git push origin main --force
+  git push origin v1.0.93
+
+КОНТРОЛЬНЫЕ СУММЫ ВСЕГО НАБОРА — в файле scoresbox-2026-12-28-SHA256SUMS.txt
